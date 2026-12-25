@@ -219,7 +219,7 @@ export function DataTable<T>({
         containerClassName={fixedLayout ? "overflow-x-hidden" : undefined}
       >
         {caption && <TableCaption className="sr-only">{caption}</TableCaption>}
-        <TableHeader>
+        <TableHeader className="[&>tr>th:last-child]:pr-4">
           <TableRow className="bg-muted/40 hover:bg-muted/40">
             {selectable && (
               <TableHead className="w-10 px-3">
@@ -245,7 +245,7 @@ export function DataTable<T>({
           </TableRow>
         </TableHeader>
 
-        <TableBody>
+        <TableBody className="[&>tr>td:last-child]:pr-4">
           {loading ? (
             Array.from({ length: loadingRows }).map((_, rowIndex) => (
               <TableRow key={`skeleton-${rowIndex}`}>

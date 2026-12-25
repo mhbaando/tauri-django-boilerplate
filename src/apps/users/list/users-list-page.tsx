@@ -34,10 +34,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -497,31 +495,27 @@ export function UsersListPage() {
                   <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
                   Edit
                 </DropdownMenuItem>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <Shield size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Security
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="w-52 rounded-xl">
-                    <DropdownMenuItem onSelect={() => openChangePassword(user)}>
-                      <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
-                      Change password
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => void handleResetPassword(user)}>
-                      <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
-                      Reset password
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => void handleToggleBlock(user)}>
-                      {user.is_active ? (
-                        <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
-                      ) : (
-                        <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
-                      )}
-                      {user.is_active ? "Block user" : "Unblock user"}
-                    </DropdownMenuItem>
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="flex items-center gap-1.5">
+                  <Shield size={12} strokeWidth={1.75} aria-hidden="true" />
+                  Security
+                </DropdownMenuLabel>
+                <DropdownMenuItem onSelect={() => openChangePassword(user)}>
+                  <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Change password
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void handleResetPassword(user)}>
+                  <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Reset password
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void handleToggleBlock(user)}>
+                  {user.is_active ? (
+                    <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  {user.is_active ? "Block user" : "Unblock user"}
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
