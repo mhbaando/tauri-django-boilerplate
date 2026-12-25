@@ -92,31 +92,25 @@ export function BlockedPage() {
           this is a mistake, contact your workspace administrator.
         </p>
 
-        <div className="mt-6 rounded-[12px] border border-border bg-card p-4">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Access is checked automatically every 15 seconds and whenever the app regains
-            focus. You will be taken to sign in or your dashboard as soon as access is restored.
-          </p>
-          <Button
-            type="button"
-            onClick={() => void handleRetry()}
-            disabled={checking}
-            aria-busy={checking}
-            className="mt-4 h-10 w-full rounded-[8px] text-sm font-semibold"
-          >
-            {checking ? (
-              <>
-                <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-                Checking access…
-              </>
-            ) : (
-              <>
-                <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
-                Check access again
-              </>
-            )}
-          </Button>
-        </div>
+        <Button
+          type="button"
+          onClick={() => void handleRetry()}
+          disabled={checking}
+          aria-busy={checking}
+          className="mt-6 h-11 w-full rounded-[8px] text-sm font-semibold"
+        >
+          {checking ? (
+            <>
+              <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+              Checking access…
+            </>
+          ) : (
+            <>
+              <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
+              Check access again
+            </>
+          )}
+        </Button>
       </div>
     </main>
   );
