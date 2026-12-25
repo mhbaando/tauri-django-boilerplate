@@ -1,6 +1,6 @@
 # Django Layout, Layering, Shared Building Blocks & Settings
 
-This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/`, `backend/apps/`) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI. **Four apps are implemented:** `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware; AppConfig label `app_auth`), `apps.users` (custom `users.User` inheriting `BaseModel` with phone/photo fields + user CRUD only), `apps.security` (failed-attempt tracking, BlockEntry blocklist, blocklist middleware, staff block/unblock API), and `apps.audit` (AuditLog, ErrorLog, request audit middleware, 90-day retention/rotation, staff read-only log APIs). Follow this layout for every new app and use them as references.
+This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/`, `backend/apps/`) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI. **Five apps are implemented:** `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware; AppConfig label `app_auth`), `apps.users` (custom `users.User` inheriting `BaseModel` with phone/photo fields + user CRUD only), `apps.security` (failed-attempt tracking, BlockEntry blocklist, blocklist middleware, blocklist API, realtime SecurityConsumer), `apps.audit` (AuditLog, ErrorLog, request audit middleware, 90-day retention/rotation, read-only log APIs), and `apps.permissions` (Django built-in group/permission management, factory groups, versioned permission cache, live WS updates). Follow this layout for every new app and use them as references.
 
 ## Top-Level Layout
 
@@ -61,7 +61,8 @@ backend/
     ├── auth/                   # implemented: OTP login, devices, device-bound JWT, middleware (label app_auth)
     ├── users/                  # implemented: custom User (BaseModel) + CRUD endpoints
     ├── security/               # implemented: attempts, blocklist, middleware, staff API, SecurityConsumer + routing + realtime
-    ├── audit/                  # implemented: AuditLog, ErrorLog, RequestAuditMiddleware, retention, staff log APIs
+    ├── audit/                  # implemented: AuditLog, ErrorLog, RequestAuditMiddleware, retention, read-only log APIs
+    ├── permissions/            # implemented: group/permission management, factory, versioned cache, live WS updates
     ├── core/                   # planned: health + app-level helpers
     └── <domain>/               # e.g. items/, orders/, customers/
 ```
@@ -579,7 +580,7 @@ apps/users/
 
 ```text
 apps/security/
-├── apps.py, urls.py            # DefaultRouter: blocklist -> BlocklistViewSet (staff only)
+├── apps.py, urls.py            # DefaultRouter: blocklist -> BlocklistViewSet (Django model permissions)
 ├── middleware.py               # BlocklistMiddleware: blocked IP/device -> 403 envelope before views
 ├── models/{block_entry,login_attempt}.py  # BlockEntry(user/device/ip); LoginAttempt(unknown_user/wrong_password)
 ├── selectors/{blocklist,attempts}.py      # active blocks/lookup/batch; windowed attempt counts
@@ -588,7 +589,7 @@ apps/security/
 │   │                           # block_user_account (batch+deactivate), block_entity, unblock_entry (cascade for user)
 │   └── attempts.py             # record/clear unknown-user & wrong-password attempts
 ├── serializers/blocklist.py    # BlockEntrySerializer, BlockEntryCreateSerializer
-├── views/blocklist.py          # BlocklistViewSet (List/Create/Destroy; IsAdminUser)
+├── views/blocklist.py          # BlocklistViewSet (List/Create/Destroy; default Django model permissions)
 ├── consumers/security.py       # SecurityConsumer: first-message auth, groups, ping/pong, block push + close 4003
 ├── routing.py                  # ws/security/ route (included by config/routing.py)
 ├── migrations/
@@ -600,7 +601,7 @@ apps/security/
 - Automatic rules: 3 unknown-email failures per IP+device within window → block IP + device (`batch_id`); 5 wrong-password failures per existing user within window → deactivate user (`is_active=False`) + block user + all known `Device.device_id`s + current device + current IP in one batch (`reason="wrong_password"`). Below thresholds both wrong password and unknown/deleted/inactive email return generic 401 `"Invalid email or password."`; threshold response is 403 `{"error": true, "Message": "Access denied.", "data": []}`.
 - Blocklist lookup: cache (`BLOCKLIST_CACHE_TTL_SECONDS`, Redis) with DB fallback on miss/error; every block/unblock invalidates the affected cache keys. `BlocklistMiddleware` (before JWT middleware) checks `/api/` except `/api/health/` for blocked `REMOTE_ADDR` IP or blocked `X-Device-Id` header and returns 403 envelope before views (login/OTP included). Blocked users/devices are also rejected in JWT auth, refresh, login, and OTP verification.
 - Realtime WebSocket (`/ws/security/`): `SecurityConsumer`; connect → first message `{"type":"authenticate","token","device_id"}` (10s timeout, no token in URL/query); validates device-bound JWT + IP block; success `security.authenticated` + join groups `security.user.<uuid>`, `security.device.<uuid>`, `security.ip.<sha256(ip)[:32]>`; auth failure `security.error` + close 4401; ping/pong; disconnect discards groups. Any block creation schedules `realtime.schedule_block_notification` via `transaction.on_commit` → `group_send` `security.blocked` to matching groups; consumer forwards `{type:"security.blocked",scope:"user|device|ip",message:"Access denied."}` and closes **4003** immediately — all live user/device/IP sessions disconnect at block commit. Broadcasts only after commit; broadcast failures are logged and never break block creation. Tests use `channels.testing.WebsocketCommunicator` (dev-only `daphne` dependency), an allowed `Origin` header (`http://localhost`), and `@pytest.mark.django_db(transaction=True)` for commit-callback broadcasts.
-- Staff management API (`IsAdminUser` explicit permission override): `GET /api/v1/security/blocklist/` (active entries, optional `?block_type=&value=`), `POST /api/v1/security/blocklist/` `{block_type, value, reason?, expires_at?}` → 201, `DELETE /api/v1/security/blocklist/{id}/` → 200 `data: []` (unblock; unblocking a user entry also deactivates its `batch_id` entries and reactivates the user). Blocklist settings: `UNKNOWN_USER_MAX_ATTEMPTS=3`, `WRONG_PASSWORD_MAX_ATTEMPTS=5`, `LOGIN_FAILURE_WINDOW_MINUTES=15`, `AUTO_BLOCK_TTL_MINUTES=0` (0=permanent), `BLOCKLIST_CACHE_TTL_SECONDS=30`.
+- Blocklist API (gated by Django model perms `security.view/add/delete_blockentry`): `GET /api/v1/security/blocklist/` (active entries, optional `?block_type=&value=`), `POST /api/v1/security/blocklist/` `{block_type, value, reason?, expires_at?}` → 201, `DELETE /api/v1/security/blocklist/{id}/` → 200 `data: []` (unblock; unblocking a user entry also deactivates its `batch_id` entries and reactivates the user). Blocklist settings: `UNKNOWN_USER_MAX_ATTEMPTS=3`, `WRONG_PASSWORD_MAX_ATTEMPTS=5`, `LOGIN_FAILURE_WINDOW_MINUTES=15`, `AUTO_BLOCK_TTL_MINUTES=0` (0=permanent), `BLOCKLIST_CACHE_TTL_SECONDS=30`.
 
 **`apps/audit/`** (audit + error logging only):
 
@@ -613,7 +614,7 @@ apps/audit/
 ├── models/{audit_log,error_log}.py  # AuditLog, ErrorLog (inherit BaseModel; append-only)
 ├── selectors/audit.py          # staff log list filters + limit_value
 ├── serializers/audit.py        # read-only AuditLogSerializer / ErrorLogSerializer
-├── views/audit.py              # AuditLogViewSet / ErrorLogViewSet (ReadOnlyModelViewSet, IsAdminUser)
+├── views/audit.py              # AuditLogViewSet / ErrorLogViewSet (ReadOnlyModelViewSet, audit.view_* perms)
 ├── services/
 │   ├── audit.py                # record_audit, sanitize_data, single_line; sensitive-key recursive redaction
 │   └── errors.py               # record_error_log, record_error_from_exception, error-type/severity mapping
@@ -628,8 +629,34 @@ apps/audit/
 - `apps.audit.handlers.api_exception_handler` is wired as DRF `EXCEPTION_HANDLER`: delegates to `common.exceptions.handlers` for the envelope, then creates one `ErrorLog` per exception with request context, actor, status, message, exception class, traceback, sanitized metadata; marks underlying request `_error_logged` to avoid duplicates. Tolerant: logging failures never break requests.
 - Explicit audit events via `apps.audit.services.audit.record_audit()`: `user.created/updated/deleted` (before/after snapshots, no passwords), `auth.login.success/otp_challenge/failed/denied`, `auth.otp.verified`, `security.block/unblock/user_deactivated/user_reactivated`. Sensitive keys (`password`, `token`, `secret`, `otp`, `authorization`, `code`, `access`, `refresh`, `key`) are recursively replaced with `"***"`; message single-lined (log injection hygiene). Never log request bodies/secrets.
 - **Retention/rotation (90 days)**: DB logs pruned by `python manage.py rotate_logs [--retention-days N] [--batch-size N] [--dry-run]` (hard-delete old `AuditLog`/`ErrorLog` in batches; `LOG_RETENTION_DAYS=90`); schedule daily. File logging (`LOGGING`) uses `TimedRotatingFileHandler` at midnight UTC with `backupCount=LOG_RETENTION_DAYS` to `LOG_DIR` (`DJANGO_LOG_DIR`, default `backend/logs`, packaged sidecar must pass writable app-data dir). `DJANGO_LOG_LEVEL` default `INFO`.
-- **Read-only staff APIs** (`IsAdminUser`, explicit override; `ReadOnlyModelViewSet`, only GET): `GET /api/v1/audit/logs/` (+ `/{id}/`) and `GET /api/v1/audit/errors/` (+ `/{id}/`), filters (`action`, `outcome`, `actor_email`, `path`, `method`, `status_code`, `request_id`, `target_type`, `target_id`; errors: `error_type`, `severity`, same rest), `limit` (default 200, max 500). POST/PATCH/DELETE → 405 envelope.
+- **Read-only log APIs** (gated by Django model perms `audit.view_auditlog`/`audit.view_errorlog`; `ReadOnlyModelViewSet`, only GET): `GET /api/v1/audit/logs/` (+ `/{id}/`) and `GET /api/v1/audit/errors/` (+ `/{id}/`), filters (`action`, `outcome`, `actor_email`, `path`, `method`, `status_code`, `request_id`, `target_type`, `target_id`; errors: `error_type`, `severity`, same rest), `limit` (default 200, max 500). POST/PATCH/DELETE → 405 envelope.
 - Research basis: OWASP Logging Cheat Sheet (who/what/when/where, actor/device/IP, action/target/outcome/status, backend/API event capture, avoid sensitive data, retention/disposal, log-injection prevention); django-auditlog pattern (actor + JSON changes + correlation/request IDs); Django logging rotation.
+
+**`apps/permissions/`** (permission management over Django built-in auth models; no own models/migrations):
+
+```text
+apps/permissions/
+├── apps.py, urls.py            # DefaultRouter: groups, catalog; me/
+├── factory.py                  # FACTORY_GROUPS presets + sync_factory_permissions()
+├── permissions.py              # DjangoModelPermissionsWithView, HasDjangoPermission
+├── signals.py                  # m2m_changed/post_save/post_delete bump permission version
+├── selectors/groups.py         # list_groups (annotated user_count/prefetch perms), list_permissions
+├── services/
+│   ├── cache.py                # versioned cache: get_permission_version, bump_permission_version,
+│   │                           # get_effective_permissions, has_perm, has_any_perm; clears Django _perm_cache
+│   ├── groups.py               # create/update/delete group, set_group_permissions, add/remove user
+│   │                           # (atomic + bump version + audit + notify perms changed)
+│   └── realtime.py             # permissions_group(user_id), notify_permissions_changed(user_ids)
+├── serializers/groups.py       # GroupSerializer, PermissionSerializer, GroupPermissionsUpdateSerializer, GroupUserSerializer
+├── views/groups.py             # MePermissionsView, PermissionViewSet, GroupViewSet (+ permissions/users actions)
+├── management/commands/sync_permissions.py
+└── tests/{test_permissions_cache,test_permissions_api,test_factory_permissions,test_permissions_ws}.py
+```
+
+- Built-in perms enforced per view: users CRUD `users.{view,add,change,delete}_user`; blocklist `security.{view,add,delete}_blockentry`; logs `audit.view_auditlog`/`audit.view_errorlog`; permission catalog `auth.view_permission`; groups `auth.{view,add,change,delete}_group`; custom group actions require `auth.change_group` via `HasDjangoPermission`; `me/` requires `IsAuthenticated`.
+- Cache/versioning: `PERMISSION_VERSION_KEY="permissions:version"`; per-user cache key `permissions:user:{user_id}:v{version}` TTL `PERMISSION_CACHE_TTL_SECONDS=300`; DB fallback; clear Django `_perm_cache`/`_user_perm_cache`/`_group_perm_cache` before recompute; signals bump version on direct m2m/group changes.
+- Live WS: permission changes broadcast `permissions.updated` to `permissions.user.<uuid>` after commit; `SecurityConsumer` joins that group and forwards event; client fetches `GET /api/v1/permissions/me/` for snapshot.
+- Factory groups: `User Manager`, `Security Manager`, `Auditor`, `Permission Manager`; `uv run python manage.py sync_permissions` (idempotent, reports missing). Audit actions `permission.group_created/updated/deleted/group_permissions_updated/group_user_added/group_user_removed/factory_synced`.
 
 ### `apps/core/` (planned)
 
@@ -674,6 +701,7 @@ load_dotenv(BASE_DIR / ".env")
 LOG_DIR = Path(os.environ.get("DJANGO_LOG_DIR", str(BASE_DIR / "logs")))
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 LOG_RETENTION_DAYS = int(os.environ.get("LOG_RETENTION_DAYS", "90"))
+PERMISSION_CACHE_TTL_SECONDS = int(os.environ.get("PERMISSION_CACHE_TTL_SECONDS", "300"))
 
 
 def env_bool(name: str, default: bool = False) -> bool:
@@ -699,6 +727,9 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "apps.users",
     "apps.auth",
+    "apps.security",
+    "apps.audit",
+    "apps.permissions",
     "channels",
     "rest_framework",
     "rest_framework_simplejwt",
@@ -746,7 +777,7 @@ REST_FRAMEWORK = {
         "apps.auth.authentication.DeviceBoundJWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
-        "rest_framework.permissions.IsAuthenticated",
+        "apps.permissions.permissions.DjangoModelPermissionsWithView",
     ],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": [
@@ -913,7 +944,7 @@ Confirm `build.devUrl` in `tauri.conf.json` matches the dev origin you allow. If
 `djangorestframework-simplejwt` + custom OTP/login/device flow. DRF defaults:
 
 - `DEFAULT_AUTHENTICATION_CLASSES = ["apps.auth.authentication.DeviceBoundJWTAuthentication"]` — validates signature/expiry, `token_type == "access"`, active alive user, `device_id` claim matching an active `Device` belonging to the user, and `X-Device-Id` header matching `Device.device_id`. Attaches `request.device`.
-- `DEFAULT_PERMISSION_CLASSES = ["rest_framework.permissions.IsAuthenticated"]` — global default; don't repeat `permission_classes = [IsAuthenticated]` in views. Override only for genuinely different access (`LoginView`/`VerifyOTPView` use `AllowAny` + `authentication_classes = []`).
+- `DEFAULT_PERMISSION_CLASSES = ["apps.permissions.permissions.DjangoModelPermissionsWithView"]` — global default enforcing Django built-in model permissions (`GET/HEAD` view, POST add, PUT/PATCH change, DELETE delete) via versioned cache; superuser bypass. Override only for genuinely different access (`LoginView`/`VerifyOTPView` `AllowAny` + empty auth; `MePermissionsView` `IsAuthenticated`; Group custom actions `HasDjangoPermission("auth.change_group")`).
 - `DEFAULT_PARSER_CLASSES` includes JSON, multipart, form.
 - `SIMPLE_JWT`: access 15 min, refresh 7 days, refresh rotation + blacklist, `AUTH_HEADER_TYPES=("Bearer",)`; JWT signing uses `SECRET_KEY`.
 - `JWTAuthenticationMiddleware` in `MIDDLEWARE` (after `AuthenticationMiddleware`): for `/api/` paths except `/api/v1/auth/`, if `Authorization: Bearer <token>` is present it validates via `authenticate_access_token`; failures return **403** JSON envelope `{"error": true, "Message": "...", "data": []}` (expired/invalid token, missing/mismatched `X-Device-Id`, deleted device, inactive/deleted user). Missing token passes through; DRF's `IsAuthenticated` then returns 401 envelope. New API paths inherit middleware automatically.
@@ -997,7 +1028,7 @@ All endpoints return the response envelope: success `{"error": false, "Message":
   - `WRONG_PASSWORD_MAX_ATTEMPTS=5` (per user, same window) → deactivate user + block user, all known devices, current device, and IP with shared `batch_id`.
   - `AUTO_BLOCK_TTL_MINUTES=0` → automatic blocks permanent until manual unblock; set >0 for temporary blocks. Expired entries are ignored by lookups/filters.
   - Successful password login clears attempt counters (soft-deletes `LoginAttempt` rows).
-- Management API (staff only — explicit `permission_classes = [IsAdminUser]` because access differs from global default):
+- Blocklist API (gated by Django model perms `security.view/add/delete_blockentry`):
   | Endpoint | Method | Body | Response `data` |
   | --- | --- | --- | --- |
   | `/api/v1/security/blocklist/` | GET | optional `?block_type=&value=` | active block entries list |
@@ -1005,6 +1036,26 @@ All endpoints return the response envelope: success `{"error": false, "Message":
   | `/api/v1/security/blocklist/{id}/` | DELETE | — | `[]` (unblocked, 200; user block cascades batch + reactivates user) |
 - Tests must clear cache between tests (`autouse` `cache.clear()` fixture in `conftest.py`) and use distinct `REMOTE_ADDR` values when an IP gets blocked mid-test; blocked IP blocks staff requests from that IP too (manage from an unblocked address).
 - OWASP caveats: IP/device blocking is defense-in-depth (shared NAT/local loopback `127.0.0.1` means IP blocking can affect all local clients; IP blocking alone is bypassable), so device-bound JWT + OTP remain primary controls; thresholds/windows + generic errors + manual unblock/optional TTL mitigate lockout DoS.
+
+## Permissions & Groups (scaffolded)
+
+- **Source of truth**: Django built-in `Permission`/`Group`/`User.groups`/`User.user_permissions`; default model permissions (`add/change/delete/view`) exist after migrations. No custom permission models.
+- **Global enforcement**: `REST_FRAMEWORK["DEFAULT_PERMISSION_CLASSES"] = ["apps.permissions.permissions.DjangoModelPermissionsWithView"]`. Every business view inherits model permission checks; no `IsAuthenticated`/`IsAdminUser` repeats. Public exceptions: auth `login/`, `otp/verify/`, `token/refresh/`; `me/` uses `IsAuthenticated`; `Health` planned public.
+- **Management API** (`/api/v1/permissions/`):
+  | Endpoint | Method | Permission |
+  | --- | --- | --- |
+  | `me/` | GET | authenticated (snapshot `{version, permissions, groups}`) |
+  | `catalog/` (+ `/{id}/`) | GET | `auth.view_permission` |
+  | `groups/` | GET/POST | `auth.view_group` / `auth.add_group` |
+  | `groups/{id}/` | GET/PUT/PATCH/DELETE | `auth.view_group` / `auth.change_group` / `auth.delete_group` |
+  | `groups/{id}/permissions/` | PUT | `auth.change_group` (body `{permissions: ["app.codename", ...]}`) |
+  | `groups/{id}/users/` | POST | `auth.change_group` (body `{user_id}`) |
+  | `groups/{id}/users/{user_id}/` | DELETE | `auth.change_group` |
+- **Versioned cache**: global version counter `permissions:version`; per-user effective permissions cached at `permissions:user:{user_id}:v{version}` for `PERMISSION_CACHE_TTL_SECONDS=300`; DB fallback if Redis/cache fails; old versioned keys expire naturally. Clear Django per-user `_perm_cache`/`_user_perm_cache`/`_group_perm_cache` before computing fresh perms.
+- **Invalidation/live updates**: services bump version inside atomic and schedule `notify_permissions_changed(user_ids)` via `transaction.on_commit`; signals also bump version on direct `Group.permissions`/`User.groups`/`User.user_permissions` m2m changes and `Group` save/delete. Broadcast event `permissions.updated` to Channels group `permissions.user.<uuid>`; `SecurityConsumer` forwards `{"type":"permissions.updated","version","permissions"}` without closing socket; socket auth already joins that group.
+- **Factory permissions**: `apps/permissions/factory.py::FACTORY_GROUPS` presets (`User Manager`, `Security Manager`, `Auditor`, `Permission Manager`); `uv run python manage.py sync_permissions` idempotently creates/updates groups and exact permission sets, bumps version/notifies, audits `permission.factory_synced`. Run after migrations/deploy.
+- **Audit**: services record `permission.group_created`, `permission.group_updated`, `permission.group_deleted`, `permission.group_permissions_updated`, `permission.group_user_added`, `permission.group_user_removed` with before/after changes.
+- **Tests**: `apps/permissions/tests/` cover versioned cache invalidation, all business views 403 for no-perm user, group/permission management & custom action permission checks, `/me/` snapshot, factory idempotency, live WS `permissions.updated` after commit. Test fixture `user` has all permissions; use a fresh no-perm user for denial tests.
 
 ## Audit & Error Logging (scaffolded)
 
@@ -1015,7 +1066,7 @@ All endpoints return the response envelope: success `{"error": false, "Message":
   - auth: `auth.login.success`, `auth.login.otp_challenge`, `auth.login.failed`, `auth.login.denied`, `auth.otp.verified`
   - security: `security.block`, `security.unblock`, `security.user_deactivated`, `security.user_reactivated`
   - Sensitive keys are redacted recursively in `changes`/`metadata` (`password`, `token`, `secret`, `otp`, `authorization`, `code`, `access`, `refresh`, `key`, ...); `message` stripped to single line.
-- **Staff read-only APIs** (`IsAdminUser`; `http_method_names=["get","head","options"]`):
+- **Read-only log APIs** (`audit.view_auditlog`/`audit.view_errorlog`; `http_method_names=["get","head","options"]`):
   | Endpoint | Method | Filters/params |
   | --- | --- | --- |
   | `/api/v1/audit/logs/` (+ `/{id}/`) | GET | `action`, `outcome`, `actor_email`, `path`, `method`, `status_code`, `request_id`, `target_type`, `target_id`, `limit` (default 200, max 500) |
@@ -1075,4 +1126,4 @@ select = ["E", "F", "I", "UP", "B", "DJ"]
 "**/migrations/*.py" = ["E501", "I001"]
 ```
 
-Dev dependency group includes `daphne` **only** so `channels.testing.WebsocketCommunicator` can be imported in tests; uvicorn remains the ASGI server and daphne must not be added to `INSTALLED_APPS` or frozen. When PyInstaller packaging starts, add `pyinstaller` to the dev dependency group. Implemented apps live in `apps/{auth,users,security,audit}`; `apps/core` (health) is still planned.
+Dev dependency group includes `daphne` **only** so `channels.testing.WebsocketCommunicator` can be imported in tests; uvicorn remains the ASGI server and daphne must not be added to `INSTALLED_APPS` or frozen. When PyInstaller packaging starts, add `pyinstaller` to the dev dependency group. Implemented apps live in `apps/{auth,users,security,audit,permissions}`; `apps/core` (health) is still planned.

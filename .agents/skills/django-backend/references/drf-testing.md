@@ -327,9 +327,20 @@ Keep logging tests in `apps/audit/tests/`:
 - Exceptions write exactly one `ErrorLog` per request (middleware duplicate suppressed via `request._error_logged`): check error_type/status/message/exception_class/traceback/request_id correlation.
 - Unhandled exceptions escaping a view are caught by `RequestAuditMiddleware`: ErrorLog `unhandled_exception` status 500 + audit request outcome failure, then re-raised.
 - Semantic audit events: users create/update/delete before/after snapshots (no password), auth login/OTP events, security block/unblock; sensitive keys redacted (`sanitize_data`), messages single-line.
-- Staff log APIs are read-only + staff-only: non-staff/unauthenticated → 403/401 envelope; POST/DELETE → 405 envelope; filters (`action`, `actor_email`, `status_code`, ...) + `limit` work; detail GET works (don't slice queryset before `get_object()`).
+- Read-only log APIs are gated by `audit.view_auditlog`/`audit.view_errorlog` (no-perm user/unauth → 403/401 envelope); POST/DELETE → 405 envelope; filters (`action`, `actor_email`, `status_code`, ...) + `limit` work; detail GET works (don't slice queryset before `get_object()`).
 - Retention: `call_command("rotate_logs", stdout=StringIO())` hard-deletes AuditLog/ErrorLog older than `LOG_RETENTION_DAYS` (90) in batches, keeps recent rows; `--dry-run` deletes nothing; `--retention-days`/`--batch-size` overrides work. Assert `settings.LOGGING` file handler uses `TimedRotatingFileHandler` with `backupCount == LOG_RETENTION_DAYS`.
 - Logging persistence must never break request handling (services swallow/log persistence failures).
+
+## Permissions / Authorization Tests
+
+Keep tests in `apps/permissions/tests/`:
+- Global default `DjangoModelPermissionsWithView` gates every business view: create a fresh **no-permission** user and assert 403 envelope for `GET /api/v1/users/`, `GET /api/v1/security/blocklist/`, `GET /api/v1/audit/logs/`, `GET /api/v1/audit/errors/`, `GET /api/v1/permissions/groups/`, `GET /api/v1/permissions/catalog/`; unauthenticated → 401 envelope; `GET /api/v1/permissions/me/` → 200 for any authenticated user.
+- `conftest.py`: default `user` fixture can be granted all Django permissions (`user.user_permissions.set(Permission.objects.all())`) so CRUD/auth/security tests pass; **permission-denial tests must create a separate plain user**. `autouse` `cache.clear()` fixture is required for versioned permission/blocklist caches.
+- Group/permission management: manager user with `auth.view/add/change/delete_group` + `auth.view_permission`; create group → 201; duplicate → 409; `PUT groups/{id}/permissions/` with `["users.view_user", ...]`; `POST groups/{id}/users/` adds user → target gains access to `/api/v1/users/` and `/permissions/me/` includes perms/group; remove/delete group revokes access; unknown permission → 400 envelope; custom actions require `auth.change_group` (viewer with only `auth.view_group` gets 403).
+- Permission cache/versioning: `get_permission_version()` increases on group permission/user membership changes (services + signals); effective permissions cached at `permissions:user:{id}:v{version}`; old cached empty result must not stick on long-lived User instances (clear `_perm_cache` etc.); superuser passes `has_perm`.
+- Factory groups: `call_command("sync_permissions")` creates `FACTORY_GROUPS` with exact permissions, idempotent on re-run; member of factory group gains expected permissions.
+- Live WS: `SecurityConsumer` joins `permissions.user.<uuid>`; connect/auth on `/ws/security/` (allowed Origin header, `transaction=True`), call `sync_to_async(add_user_to_group)` / `set_group_permissions`, receive `{"type":"permissions.updated","version","permissions"}`; socket remains open for subsequent changes and ping/pong.
+- Audit: permission actions create `AuditLog` (`permission.group_created` etc.).
 
 ## DRF Layer Rules (quick reference)
 
