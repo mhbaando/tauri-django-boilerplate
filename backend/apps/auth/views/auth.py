@@ -13,6 +13,7 @@ from apps.auth.serializers.auth import (
 from apps.auth.services.auth import login_with_password, verify_otp_and_issue_tokens
 from apps.auth.services.password_reset import confirm_password_reset, request_password_reset
 from apps.auth.services.tokens import authenticate_access_token
+from apps.auth.throttles import SessionStatusThrottle
 from common.exceptions import AccessDeniedError, AuthenticationError
 from common.responses import success_response
 
@@ -122,6 +123,7 @@ class SessionStatusView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [SessionStatusThrottle]
 
     def get(self, request, *args, **kwargs):
         header = request.headers.get("Authorization", "")

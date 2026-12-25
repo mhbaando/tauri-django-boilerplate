@@ -195,6 +195,9 @@ REST_FRAMEWORK = {
     ],
     "EXCEPTION_HANDLER": "apps.audit.handlers.api_exception_handler",
     "DEFAULT_PAGINATION_CLASS": "common.pagination.CustomPageNumberPagination",
+    "DEFAULT_THROTTLE_RATES": {
+        "session_status": "30/min",
+    },
     # URL path versioning: /api/v1/..., /api/v2/...
     "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.URLPathVersioning",
     "DEFAULT_VERSION": "v1",

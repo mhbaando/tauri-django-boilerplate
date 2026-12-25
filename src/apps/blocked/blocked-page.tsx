@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { LoaderCircle, RefreshCw, ShieldAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { bootstrapSession, type BootStatus } from "@/apps/auth/api";
 import { hasSession } from "@/apps/auth/session";
@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { ApiError } from "@/lib/api-client";
 import { toastError } from "@/lib/toast";
+
+const CHECK_COOLDOWN_MS = 3000;
+const AUTO_CHECK_INTERVAL_MS = 15000;
 
 function routeForStatus(status: BootStatus): string | null {
   if (status === "blocked") return null;
@@ -19,61 +22,77 @@ export function BlockedPage() {
   usePageTitle("Access blocked");
   const navigate = useNavigate();
   const [checking, setChecking] = useState(false);
+  const [cooldown, setCooldown] = useState(false);
+  const inFlightRef = useRef(false);
+  const lastRequestAtRef = useRef(0);
+  const cooldownTimerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    let active = true;
+  const runCheck = useCallback(
+    async (manual: boolean) => {
+      if (inFlightRef.current) return;
+      const now = Date.now();
+      if (now - lastRequestAtRef.current < CHECK_COOLDOWN_MS) return;
 
-    const backgroundCheck = async () => {
+      inFlightRef.current = true;
+      lastRequestAtRef.current = now;
+      setCooldown(true);
+      if (cooldownTimerRef.current !== null) {
+        window.clearTimeout(cooldownTimerRef.current);
+      }
+      cooldownTimerRef.current = window.setTimeout(() => {
+        setCooldown(false);
+        cooldownTimerRef.current = null;
+      }, CHECK_COOLDOWN_MS);
+
+      if (manual) setChecking(true);
+
       try {
         const result = await bootstrapSession();
-        if (!active) return;
         const target = routeForStatus(result.status);
-        if (target) void navigate({ to: target, replace: true });
-      } catch {
-        // Stay on the blocked screen while the server is unreachable.
+        if (target) {
+          void navigate({ to: target, replace: true });
+          return;
+        }
+        if (manual) {
+          toastError("Access still blocked", "This device is still blocked from accessing the server.");
+        }
+      } catch (error) {
+        if (manual) {
+          toastError(
+            "Check failed",
+            error instanceof ApiError ? error.message : "Could not reach the backend.",
+          );
+        }
+      } finally {
+        inFlightRef.current = false;
+        if (manual) setChecking(false);
       }
-    };
+    },
+    [navigate],
+  );
 
-    const interval = window.setInterval(() => {
-      void backgroundCheck();
-    }, 15000);
-    const onFocus = () => {
-      void backgroundCheck();
+  useEffect(() => {
+    const backgroundCheck = () => {
+      void runCheck(false);
     };
+    const interval = window.setInterval(backgroundCheck, AUTO_CHECK_INTERVAL_MS);
+    const onFocus = () => backgroundCheck();
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void backgroundCheck();
+      if (document.visibilityState === "visible") backgroundCheck();
     };
 
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      active = false;
       window.clearInterval(interval);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [navigate]);
-
-  const handleRetry = async () => {
-    if (checking) return;
-    setChecking(true);
-    try {
-      const result = await bootstrapSession();
-      const target = routeForStatus(result.status);
-      if (target) {
-        void navigate({ to: target, replace: true });
-        return;
+      if (cooldownTimerRef.current !== null) {
+        window.clearTimeout(cooldownTimerRef.current);
+        cooldownTimerRef.current = null;
       }
-      toastError("Access still blocked", "This device is still blocked from accessing the server.");
-    } catch (error) {
-      toastError(
-        "Check failed",
-        error instanceof ApiError ? error.message : "Could not reach the backend.",
-      );
-    } finally {
-      setChecking(false);
-    }
-  };
+    };
+  }, [runCheck]);
 
   return (
     <main className="flex h-full items-center justify-center overflow-y-auto bg-background px-5 py-10 text-foreground">
@@ -94,8 +113,8 @@ export function BlockedPage() {
 
         <Button
           type="button"
-          onClick={() => void handleRetry()}
-          disabled={checking}
+          onClick={() => void runCheck(true)}
+          disabled={checking || cooldown}
           aria-busy={checking}
           className="mt-6 h-11 w-full rounded-[8px] text-sm font-semibold"
         >
