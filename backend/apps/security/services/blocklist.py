@@ -13,6 +13,7 @@ from apps.security.selectors.blocklist import (
     get_active_block,
     list_active_blocks_for_batch,
 )
+from apps.security.services.realtime import schedule_block_notification
 from common.exceptions import ValidationError
 
 BLOCK_CACHE_PREFIX = "security:block"
@@ -156,6 +157,7 @@ def _create_block_entry(
             "user_id": str(user.id) if user else None,
         },
     )
+    schedule_block_notification(block_type=block_type, value=normalized)
     return entry
 
 
