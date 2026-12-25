@@ -197,6 +197,22 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
   const isActive = (to: string) =>
     to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
+  const breadcrumbPath =
+    pathname === "/"
+      ? "Workspace / Home"
+      : pathname.startsWith("/users/permissions")
+        ? "Workspace / Users / Permissions"
+        : pathname.startsWith("/users/list")
+          ? "Workspace / Users / List"
+          : pathname.startsWith("/users/")
+            ? "Workspace / Users / Profile"
+            : pathname === "/management/blocked-devices"
+              ? "Workspace / Management / Blocked Devices"
+              : pathname === "/management/audit-logs"
+                ? "Workspace / Management / Audit Logs"
+                : pathname === "/management/error-logs"
+                  ? "Workspace / Management / Error Logs"
+                  : "Workspace / Home";
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-background text-foreground">
@@ -377,12 +393,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border/70 bg-background/75 px-6 backdrop-blur-md">
-          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2.5 text-xs">
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border/65 bg-card/70 px-2.5 py-1 font-mono text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase shadow-sm">
-              <Home size={11} strokeWidth={1.75} aria-hidden="true" />
-              Workspace
+          <nav aria-label="Breadcrumb" className="min-w-0">
+            <span
+              title={breadcrumbPath}
+              className="block truncate font-mono text-[11px] font-medium tracking-[0.1em] text-muted-foreground uppercase"
+            >
+              {breadcrumbPath}
             </span>
-
           </nav>
           <UserMenu />
         </header>
