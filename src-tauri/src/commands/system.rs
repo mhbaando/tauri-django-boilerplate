@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use tauri::State;
 
-use crate::api::ApiClient;
+use crate::auth::AuthSession;
 use crate::device::DeviceInfo;
 
 #[derive(Debug, Deserialize)]
@@ -15,6 +15,6 @@ pub fn device_info() -> DeviceInfo {
 }
 
 #[tauri::command]
-pub fn set_device_id(client: State<'_, ApiClient>, input: SetDeviceIdInput) {
-    client.set_device_id(input.device_id);
+pub fn set_device_id(session: State<'_, AuthSession>, input: SetDeviceIdInput) {
+    session.set_device_id(input.device_id);
 }

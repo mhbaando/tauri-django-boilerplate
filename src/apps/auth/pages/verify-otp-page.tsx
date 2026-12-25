@@ -53,8 +53,6 @@ export function VerifyOtpPage() {
     try {
       const response = await verifyOtp({ otp_id: pending.otpId, code });
       saveSession({
-        access: response.access,
-        refresh: response.refresh,
         device: response.device,
         email: pending.email,
       });

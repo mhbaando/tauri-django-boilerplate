@@ -11,29 +11,20 @@ export type AuthDevice = {
   last_used_at: string | null;
 };
 
-export type AuthTokens = {
-  access: string;
-  refresh: string;
-};
-
 export type LoginResponse = {
   otp_required: boolean;
   otp_id?: string;
   expires_in?: number;
   resend_after?: number;
-  access?: string;
-  refresh?: string;
   device?: AuthDevice;
 };
 
 export type VerifyOtpResponse = {
   otp_required: false;
-  access: string;
-  refresh: string;
   device: AuthDevice;
 };
 
-export type AuthSession = AuthTokens & {
+export type AuthSession = {
   device: AuthDevice;
   email: string;
 };

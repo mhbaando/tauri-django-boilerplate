@@ -28,6 +28,22 @@ impl ApiError {
         }
     }
 
+    pub fn unauthorized(message: impl Into<String>) -> Self {
+        Self {
+            status: Some(401),
+            message: message.into(),
+            data: Value::Array(Vec::new()),
+        }
+    }
+
+    pub fn storage(message: impl Into<String>) -> Self {
+        Self {
+            status: None,
+            message: message.into(),
+            data: Value::Array(Vec::new()),
+        }
+    }
+
     pub fn from_envelope(status: u16, message: impl Into<String>, data: Value) -> Self {
         Self {
             status: Some(status),

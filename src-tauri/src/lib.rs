@@ -1,15 +1,17 @@
 pub mod api;
+pub mod auth;
 mod commands;
 mod device;
 
 use api::ApiClient;
+use auth::AuthSession;
 use tauri::{Manager, webview::PageLoadEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            app.manage(ApiClient::public()?);
+            app.manage(AuthSession::new(ApiClient::public()?));
 
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -40,6 +42,8 @@ pub fn run() {
             commands::auth::auth_login,
             commands::auth::auth_verify_otp,
             commands::auth::auth_refresh_token,
+            commands::auth::auth_logout,
+            commands::auth::auth_session_status,
             commands::auth::auth_request_password_reset,
             commands::auth::auth_confirm_password_reset,
         ])

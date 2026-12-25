@@ -1,7 +1,7 @@
-import { apiRequest } from "@/lib/api-client";
+import { ApiError, apiRequest } from "@/lib/api-client";
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri-command";
 
-import type { AuthTokens, LoginResponse, VerifyOtpResponse } from "./types";
+import type { LoginResponse, VerifyOtpResponse } from "./types";
 
 export type LoginInput = {
   email: string;
@@ -16,12 +16,17 @@ export type LoginInput = {
   app_version?: string;
 };
 
-export type RefreshTokenInput = {
-  refresh: string;
-  device_id: string;
+export type RefreshSessionResponse = {
+  refreshed: boolean;
 };
 
-export type RefreshTokenResponse = AuthTokens;
+export type LogoutResponse = {
+  logged_out: boolean;
+};
+
+export type SessionStatusResponse = {
+  authenticated: boolean;
+};
 
 export async function login(input: LoginInput) {
   if (isTauriRuntime()) {
@@ -43,15 +48,25 @@ export async function verifyOtp(input: { otp_id: string; code: string }) {
   });
 }
 
-export async function refreshToken(input: RefreshTokenInput) {
+export async function refreshSession() {
   if (isTauriRuntime()) {
-    return invokeCommand<RefreshTokenResponse>("auth_refresh_token", { input });
+    return invokeCommand<RefreshSessionResponse>("auth_refresh_token");
   }
-  return apiRequest<RefreshTokenResponse>("/api/v1/auth/token/refresh/", {
-    method: "POST",
-    headers: { "X-Device-Id": input.device_id },
-    body: JSON.stringify({ refresh: input.refresh }),
-  });
+  throw new ApiError("Token refresh requires the Tauri desktop runtime.", 0);
+}
+
+export async function logout() {
+  if (isTauriRuntime()) {
+    return invokeCommand<LogoutResponse>("auth_logout");
+  }
+  return { logged_out: true } satisfies LogoutResponse;
+}
+
+export async function getSessionStatus() {
+  if (isTauriRuntime()) {
+    return invokeCommand<SessionStatusResponse>("auth_session_status");
+  }
+  return { authenticated: true } satisfies SessionStatusResponse;
 }
 
 

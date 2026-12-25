@@ -18,9 +18,27 @@ function readStorage<T>(storage: Storage, key: string): T | null {
   }
 }
 
+type StoredSession = Partial<AuthSession> & {
+  access?: string;
+  refresh?: string;
+};
+
 export function getSession(): AuthSession | null {
-  const session = readStorage<AuthSession>(window.localStorage, SESSION_STORAGE_KEY);
-  if (!session?.access || !session?.refresh) return null;
+  const stored = readStorage<StoredSession>(window.localStorage, SESSION_STORAGE_KEY);
+  if (!stored?.device || typeof stored.email !== "string" || !stored.email.trim()) {
+    return null;
+  }
+
+  const session: AuthSession = {
+    device: stored.device,
+    email: stored.email,
+  };
+
+  // Remove any legacy tokens from localStorage; tokens now live in the OS keychain.
+  if ("access" in stored || "refresh" in stored) {
+    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  }
+
   return session;
 }
 
@@ -37,13 +55,11 @@ export function clearSession(): void {
 }
 
 export function saveSessionFromLogin(response: LoginResponse, email: string): AuthSession {
-  if (!response.access || !response.refresh || !response.device) {
+  if (!response.device) {
     throw new Error("The backend did not return a complete session.");
   }
 
   const session: AuthSession = {
-    access: response.access,
-    refresh: response.refresh,
     device: response.device,
     email,
   };

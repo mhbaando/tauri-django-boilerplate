@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::api::{ApiClient, ApiError};
+use crate::api::ApiError;
+use crate::auth::AuthSession;
 use crate::device::DeviceInfo;
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -19,12 +20,6 @@ pub struct LoginInput {
 pub struct VerifyOtpInput {
     pub otp_id: String,
     pub code: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct RefreshTokenInput {
-    pub refresh: String,
-    pub device_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -62,6 +57,8 @@ struct LoginRequest {
     app_version: String,
 }
 
+/// Backend login payload; tokens are consumed by the Rust session and stripped
+/// before the response reaches the webview.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct LoginResponse {
     pub otp_required: bool,
@@ -79,23 +76,34 @@ pub struct LoginResponse {
     pub device: Option<DeviceDto>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct SessionResponse {
+#[derive(Debug, Deserialize)]
+struct BackendSessionResponse {
+    otp_required: bool,
+    access: String,
+    refresh: String,
+    device: DeviceDto,
+}
+
+/// Sanitized session response returned to the frontend (no tokens).
+#[derive(Debug, Serialize)]
+pub struct PublicSessionResponse {
     pub otp_required: bool,
-    pub access: String,
-    pub refresh: String,
     pub device: DeviceDto,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 pub struct RefreshResponse {
-    pub access: String,
-    pub refresh: String,
+    pub refreshed: bool,
 }
 
 #[derive(Debug, Serialize)]
-struct RefreshBody<'a> {
-    refresh: &'a str,
+pub struct LogoutResponse {
+    pub logged_out: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SessionStatusResponse {
+    pub authenticated: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -123,9 +131,11 @@ pub struct PasswordResetConfirmResponse {
 
 /// Public auth: password verification (may trigger an OTP challenge for a new device).
 /// Enriches the payload with the device's IP, MAC, OS, OS version and app version.
+/// When tokens are issued they are stored in the OS credential store and stripped
+/// from the response before it reaches the frontend.
 #[tauri::command]
 pub async fn auth_login(
-    client: State<'_, ApiClient>,
+    session: State<'_, AuthSession>,
     input: LoginInput,
 ) -> Result<LoginResponse, ApiError> {
     let device = DeviceInfo::collect();
@@ -140,7 +150,7 @@ pub async fn auth_login(
         input.device_name.trim().to_string()
     };
 
-    client.set_device_id(input.device_id.clone());
+    session.set_device_id(input.device_id.clone());
 
     let request = LoginRequest {
         email: input.email,
@@ -155,38 +165,81 @@ pub async fn auth_login(
         app_version: device.app_version.clone(),
     };
 
-    client.post("/api/v1/auth/login/", &request).await
+    let mut response: LoginResponse = session
+        .client()
+        .post("/api/v1/auth/login/", &request)
+        .await?;
+
+    if let (Some(access), Some(refresh)) = (response.access.take(), response.refresh.take()) {
+        session.save_tokens(&access, &refresh).await?;
+    }
+
+    Ok(response)
 }
 
-/// Public auth: verify the 6-digit OTP and receive device-bound JWTs.
+/// Public auth: verify the 6-digit OTP, store device-bound JWTs securely,
+/// and return only the trusted device metadata to the frontend.
 #[tauri::command]
 pub async fn auth_verify_otp(
-    client: State<'_, ApiClient>,
+    session: State<'_, AuthSession>,
     input: VerifyOtpInput,
-) -> Result<SessionResponse, ApiError> {
-    client.post("/api/v1/auth/otp/verify/", &input).await
+) -> Result<PublicSessionResponse, ApiError> {
+    let response: BackendSessionResponse = session
+        .client()
+        .post("/api/v1/auth/otp/verify/", &input)
+        .await?;
+    session
+        .save_tokens(&response.access, &response.refresh)
+        .await?;
+    Ok(PublicSessionResponse {
+        otp_required: response.otp_required,
+        device: response.device,
+    })
 }
 
-/// Public auth: rotate a device-bound refresh token. Requires matching X-Device-Id.
+/// Rotate the stored refresh token now (usually automatic inside private requests).
 #[tauri::command]
 pub async fn auth_refresh_token(
-    client: State<'_, ApiClient>,
-    input: RefreshTokenInput,
+    session: State<'_, AuthSession>,
 ) -> Result<RefreshResponse, ApiError> {
-    client.set_device_id(input.device_id);
-    let body = RefreshBody {
-        refresh: &input.refresh,
-    };
-    client.post("/api/v1/auth/token/refresh/", &body).await
+    session.refresh_now().await?;
+    Ok(RefreshResponse { refreshed: true })
+}
+
+/// Local logout: delete stored tokens for this device without touching device info.
+#[tauri::command]
+pub async fn auth_logout(session: State<'_, AuthSession>) -> Result<LogoutResponse, ApiError> {
+    session.logout().await?;
+    Ok(LogoutResponse { logged_out: true })
+}
+
+/// Check stored session, refreshing automatically when the access token is expired.
+#[tauri::command]
+pub async fn auth_session_status(
+    session: State<'_, AuthSession>,
+) -> Result<SessionStatusResponse, ApiError> {
+    match session.ensure_tokens().await {
+        Ok(Some(_)) => Ok(SessionStatusResponse {
+            authenticated: true,
+        }),
+        Ok(None) => Ok(SessionStatusResponse {
+            authenticated: false,
+        }),
+        Err(error) if matches!(error.status, Some(401 | 403)) => Ok(SessionStatusResponse {
+            authenticated: false,
+        }),
+        Err(error) => Err(error),
+    }
 }
 
 /// Public auth: request a password reset code (generic response).
 #[tauri::command]
 pub async fn auth_request_password_reset(
-    client: State<'_, ApiClient>,
+    session: State<'_, AuthSession>,
     input: PasswordResetRequestInput,
 ) -> Result<PasswordResetRequestResponse, ApiError> {
-    client
+    session
+        .client()
         .post("/api/v1/auth/password-reset/request/", &input)
         .await
 }
@@ -194,10 +247,11 @@ pub async fn auth_request_password_reset(
 /// Public auth: confirm the reset code and set a new password.
 #[tauri::command]
 pub async fn auth_confirm_password_reset(
-    client: State<'_, ApiClient>,
+    session: State<'_, AuthSession>,
     input: PasswordResetConfirmInput,
 ) -> Result<PasswordResetConfirmResponse, ApiError> {
-    client
+    session
+        .client()
         .post("/api/v1/auth/password-reset/confirm/", &input)
         .await
 }

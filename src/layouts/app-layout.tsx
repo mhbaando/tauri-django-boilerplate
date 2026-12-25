@@ -18,8 +18,15 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { clearPendingOtp, clearPendingPassword, clearSession } from "@/apps/auth/session";
-import { toastSuccess } from "@/lib/toast";
+import { logout } from "@/apps/auth/api";
+import {
+  clearPendingOtp,
+  clearPendingPassword,
+  clearPendingPasswordResetEmail,
+  clearSession,
+} from "@/apps/auth/session";
+import { ApiError } from "@/lib/api-client";
+import { toastError, toastSuccess } from "@/lib/toast";
 
 type NavItem = {
   label: string;
@@ -62,10 +69,22 @@ function NavButton({ label, icon: Icon, active = false }: NavItem) {
 export function AppLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
 
-  const lockWorkspace = () => {
+  const lockWorkspace = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Could not clear the stored session. Please try again.";
+      toastError("Lock failed", message);
+      return;
+    }
+
     clearSession();
     clearPendingOtp();
     clearPendingPassword();
+    clearPendingPasswordResetEmail();
     toastSuccess("Workspace locked", "Your local session was cleared.");
     void navigate({ to: "/login", replace: true });
   };
@@ -143,7 +162,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               type="button"
               variant="ghost"
               size="icon"
-              onClick={lockWorkspace}
+              onClick={() => void lockWorkspace()}
               aria-label="Lock workspace"
               title="Lock workspace"
             >
