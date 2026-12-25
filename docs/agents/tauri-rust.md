@@ -2,6 +2,8 @@
 
 Stack-specific guidance for coding agents working on the desktop shell. Repo-wide rules live in `AGENTS.md`; on-demand operational steps and code snippets live in `.agents/skills/tauri-rust/`.
 
+> **Status:** scaffolded with `bunx tauri init` (Tauri v2 / Rust) + `create-vite` React-TS. Frontend uses Tailwind CSS v4 + shadcn/ui + brand tokens from `deisgn_system/` with light/dark themes. Splashscreen flow implemented in `src-tauri/src/lib.rs` (`on_page_load` closes splash, shows/focuses main). No backend commands, sidecar lifecycle or API calls are implemented yet — capabilities stay minimal (`core:default`).
+
 ## Role in the Boilerplate
 
 The Tauri/Rust layer is the **trusted desktop host**:
@@ -11,7 +13,7 @@ The Tauri/Rust layer is the **trusted desktop host**:
 - Owns the Django sidecar lifecycle: port allocation, secrets, database path, spawn, health check, logs, shutdown.
 - Keeps the frontend free of OS/process privileges.
 
-## Planned File Ownership
+## File Ownership
 
 | Path | Responsibility |
 | --- | --- |
@@ -29,7 +31,7 @@ The Tauri/Rust layer is the **trusted desktop host**:
 ## Target Stack
 
 - Tauri v2 + Rust (edition 2021+), plugins: `tauri-plugin-shell` (sidecar), optionally `tauri-plugin-log`, `tauri-plugin-single-instance`, `tauri-plugin-opener`.
-- Frontend: Vite + React + TypeScript, Bun package manager, dev server `http://localhost:1420`.
+- Frontend (scaffolded): Vite 8 + React 19 + TypeScript 7 + Tailwind CSS v4 + shadcn/ui, Bun package manager, dev server `http://localhost:1420`. Brand tokens/fonts/light-dark themes in `src/index.css`; `ThemeToggle` persists theme; splashscreen at `splashscreen.html`.
 - Django sidecar: PyInstaller-frozen executable named `backend`.
 
 ## Architecture Contract

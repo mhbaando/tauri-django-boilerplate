@@ -6,7 +6,7 @@ Reusable desktop-app boilerplate: **Tauri v2 (Rust)** desktop shell + **Vite fro
 
 Scaffolded so far:
 - **Backend**: Django 5.2.20 + DRF + SimpleJWT in `backend/` (`uv`, PostgreSQL via psycopg 3, Redis cache + Channels channel layer, WhiteNoise static serving, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, settings split `config/settings/{base,dev,prod}.py`, `.env` loaded with python-dotenv, shared `common/` infrastructure (base models, response envelope, centralized pagination, Redis response cache), **five implemented apps**: `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware), `apps.users` (custom email-login User model + user CRUD), `apps.security` (failed-attempt tracking, automatic blocklist, blocklist middleware, staff block/unblock API, realtime SecurityConsumer), `apps.audit` (request/action audit log, error log, 90-day retention/rotation, read-only log APIs), and `apps.permissions` (group/permission management, factory groups, versioned permission cache, live WebSocket updates), 94 tests passing).
-- **Frontend / Tauri**: not scaffolded yet.
+- **Frontend / Tauri**: scaffolded with official `bunx tauri init` + `create-vite` React-TS. Stack: Vite 8 + React 19 + TypeScript 7 + Tailwind CSS v4 + shadcn/ui (Radix Nova style, `components.json`). Brand system from `deisgn_system/` implemented in `src/index.css` (light/dark tokens, Space Grotesk/IBM Plex Sans/JetBrains Mono via Fontsource, 6px control radius, brand palette); `ThemeToggle` persists `boilerplate-theme` in localStorage with system preference support. Dedicated splashscreen window (`splashscreen.html` + `src/splash.css`, branded logo/progress) shown while `main` is hidden; `src-tauri/src/lib.rs` `on_page_load` closes splash and reveals main when main finishes loading. No backend API calls or Tauri commands implemented yet; capabilities minimal (`core:default`). Custom brand app icon source `src-tauri/app-icon.png` generated into `src-tauri/icons/` via `bunx tauri icon`.
 
 Until a path exists on disk, treat the layout and commands below as the **target contract**. Do not introduce an alternative layout without updating this file first.
 
@@ -169,10 +169,12 @@ Environment variables passed by Rust to Django (target contract):
 bun install
 bun run dev
 bun run build
+bun run typecheck
+bun run lint
 
 # Tauri
-bun tauri dev
-bun tauri build
+bun run tauri dev
+bun run tauri build
 
 # Rust (from src-tauri/)
 cargo fmt --check
@@ -197,7 +199,8 @@ scripts/build-sidecar.sh
 ## Cross-Cutting Rules
 
 - **Never** bind Django to `0.0.0.0` or disable CORS/ALLOWED_HOSTS with `*`.
-- **Never** commit `.env`, PostgreSQL credentials, secrets, `src-tauri/binaries/*` (except `.gitkeep`), `src-tauri/target/`, `dist/`, `node_modules/`, `.venv/`, `__pycache__/`.
+- **Never** commit `.env`, PostgreSQL credentials, secrets, `src-tauri/binaries/*` (except `.gitkeep`), `src-tauri/target/`, `src-tauri/gen/`, `dist/`, `node_modules/`, `.vite/`, `.venv/`, `__pycache__/`.
+- **Frontend/design system**: use Tailwind v4 + shadcn/ui components (`src/components/ui/`), brand tokens from the brand guide (light `bg #EEF1F3 / surface #FFFFFF / text #17212B / muted #526170 / primary #1F6F54 / danger #B4481F / accent #F2B632`; dark `bg #10171F / surface #17212B / text #EEF1F3 / muted #A7B4C0 / primary #3FAE82 / danger #F08A5D`); fonts Space Grotesk headings, IBM Plex Sans UI, JetBrains Mono code. Respect `prefers-reduced-motion`, focus rings, 4.5:1 contrast, 44px targets, sentence-case labels. Splash behavior is owned by Rust (`on_page_load`) — keep `main` hidden and splash visible until main finishes loading; no backend API/commands until explicitly added.
 - **Never** launch Django from the frontend via the shell plugin; use the Rust lifecycle manager.
 - Keep Tauri capabilities minimal. App commands are allowed by default; add plugin permissions only for the specific plugin commands used.
 - Keep Rust code in `src-tauri/src/lib.rs` modules; `main.rs` only calls `lib::run()`.

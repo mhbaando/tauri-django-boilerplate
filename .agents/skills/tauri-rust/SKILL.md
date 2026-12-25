@@ -5,11 +5,11 @@ description: Use when working on the Tauri v2 desktop shell or Rust code in this
 
 # Tauri v2 + Rust
 
-Operational playbook for the desktop shell in `src-tauri/`. Read `references/tauri-v2.md` for code patterns and `references/sidecar.md` before changing the Django process lifecycle, and `references/rust-conventions.md` for Rust style/error handling.
+**Status:** scaffolded (`bunx tauri init`, Vite 8 + React 19 + TS 7 + Tailwind v4 + shadcn/ui, brand tokens + light/dark theme, splashscreen window shown while `main` is hidden; `on_page_load` reveals `main`/closes splash; **no backend API/commands yet**). Read `references/tauri-v2.md` for code patterns and `references/sidecar.md` before changing the Django process lifecycle, and `references/rust-conventions.md` for Rust style/error handling.
 
 ## Ground Rules
 
-- **Tauri v2** (not v1 syntax). Put logic in `src-tauri/src/lib.rs` and modules; `main.rs` only calls `lib::run()`.
+- **Tauri v2** (not v1 syntax). Put logic in `src-tauri/src/lib.rs` and modules; `main.rs` only calls `lib::run()`. Splash: `splashscreen` window visible + `main` hidden in `tauri.conf.json`; Rust `on_page_load` closes splash and shows/focuses `main` when `PageLoadEvent::Finished` (no JS IPC needed for splash; don't add backend calls/commands until asked). Frontend design tokens/theme live in `src/index.css`/`src/lib/theme.ts` per brand guide; use shadcn/ui components in `src/components/ui/`.
 - Commands defined with `#[tauri::command]` are callable by all windows by default in Tauri v2. Only add `AppManifest::commands` in `build.rs` if you intentionally want an allowlist.
 - Capabilities in `src-tauri/capabilities/` gate **plugin/core** IPC permissions. Add only the narrowest permission needed, with an explicit scope for shell/sidecar entries.
 - **Rust spawns and owns the Django sidecar.** Never spawn the backend from frontend JS. Frontend talks to Django over HTTP on `127.0.0.1`.
