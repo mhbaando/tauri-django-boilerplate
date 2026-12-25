@@ -534,19 +534,6 @@ export function UsersProfilePage({ userId }: { userId: string }) {
             <DialogDescription>Update the account&apos;s profile details.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveEdit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="profile-email" className="text-xs font-medium text-foreground">
-                Email
-              </label>
-              <Input
-                id="profile-email"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                disabled={savingEdit}
-                className="h-10 rounded-[8px] bg-background text-sm"
-              />
-            </div>
 
             <div className="space-y-2">
               <label htmlFor="profile-photo" className="text-xs font-medium text-foreground">
@@ -589,6 +576,20 @@ export function UsersProfilePage({ userId }: { userId: string }) {
                   <p className="text-[10px] text-muted-foreground">PNG, JPEG or WebP · max 5 MB</p>
                 </div>
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="profile-email" className="text-xs font-medium text-foreground">
+                Email
+              </label>
+              <Input
+                id="profile-email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                disabled={savingEdit}
+                className="h-10 rounded-[8px] bg-background text-sm"
+              />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">

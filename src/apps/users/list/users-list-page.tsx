@@ -1,10 +1,14 @@
 import {
   Ban,
+  KeyRound,
   LoaderCircle,
+  MoreHorizontal,
   Pencil,
   Phone,
   Plus,
   RefreshCw,
+  RotateCcw,
+  Shield,
   Trash2,
   Unlock,
   User,
@@ -26,6 +30,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { ApiError } from "@/lib/api-client";
@@ -33,9 +47,11 @@ import { toastError, toastSuccess } from "@/lib/toast";
 
 import {
   blockUser,
+  changeUserPassword,
   createUser,
   deleteUser,
   fetchUsers,
+  resetUserPassword,
   unblockUser,
   updateUser,
   type UserRecord,
@@ -97,6 +113,11 @@ export function UsersListPage() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const [passwordUser, setPasswordUser] = useState<UserRecord | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -314,40 +335,109 @@ export function UsersListPage() {
     }
   };
 
+  const openChangePassword = (user: UserRecord) => {
+    setPasswordUser(user);
+    setNewPassword("");
+    setConfirmPassword("");
+  };
+
+  const handleChangePassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!passwordUser || savingPassword) return;
+    if (!newPassword) {
+      toastError("Check your details", "Enter a new password.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toastError("Check your details", "Passwords do not match.");
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await changeUserPassword({
+        id: passwordUser.id,
+        new_password: newPassword,
+        confirm_password: confirmPassword,
+      });
+      toastSuccess("Password changed", "The user can sign in with the new password.");
+      setPasswordUser(null);
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (error) {
+      toastError(
+        "Could not change password",
+        error instanceof ApiError ? error.message : "Please try again.",
+      );
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleResetPassword = async (user: UserRecord) => {
+    if (actionId) return;
+    const confirmed = await confirm({
+      title: "Send password reset code?",
+      description: (
+        <>
+          Send a password reset code to{" "}
+          <span className="font-medium break-all text-foreground">{user.email}</span>? The code
+          binds to the device where it is verified.
+        </>
+      ),
+      confirmLabel: "Send reset code",
+      destructive: false,
+    });
+    if (!confirmed) return;
+
+    setActionId(user.id);
+    try {
+      await resetUserPassword(user.id);
+      toastSuccess("Reset code sent", `Password reset instructions were sent to ${user.email}.`);
+    } catch (error) {
+      toastError(
+        "Could not reset password",
+        error instanceof ApiError ? error.message : "Please try again.",
+      );
+    } finally {
+      setActionId(null);
+    }
+  };
+
   const columns: DataTableColumn<UserRecord>[] = [
     {
       id: "user",
       header: "User",
       cell: (user) => (
-        <div className="min-w-0 space-y-0.5 whitespace-normal">
-          <div className="flex items-center gap-2">
-            <span className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted font-mono text-[10px] text-muted-foreground">
-              {user.photo ? (
-                <img src={user.photo} alt="" className="size-full object-cover" />
-              ) : (
-                userInitials(user)
-              )}
-            </span>
-            <span className="truncate text-xs font-medium text-foreground" title={user.email}>
+        <div className="flex min-w-0 items-center gap-2 whitespace-normal">
+          <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted font-mono text-[10px] text-muted-foreground">
+            {user.photo ? (
+              <img src={user.photo} alt="" className="size-full object-cover" />
+            ) : (
+              userInitials(user)
+            )}
+          </span>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="truncate text-xs font-medium text-foreground" title={user.email}>
               {user.email}
-            </span>
-          </div>
-          <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-            <span className="inline-flex min-w-0 items-center gap-1">
-              <User size={11} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-              <span className="truncate" title={user.full_name || undefined}>
-                {user.full_name || "—"}
+            </div>
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <User size={11} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+                <span className="truncate" title={user.full_name || undefined}>
+                  {user.full_name || "—"}
+                </span>
               </span>
-            </span>
-            <span aria-hidden="true" className="text-muted-foreground/40">
-              |
-            </span>
-            <span className="inline-flex min-w-0 items-center gap-1">
-              <Phone size={11} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-              <span className="truncate font-mono text-[10px]" title={user.phone || undefined}>
-                {user.phone || "—"}
+              <span aria-hidden="true" className="text-muted-foreground/40">
+                |
               </span>
-            </span>
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <Phone size={11} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+                <span className="truncate font-mono text-[10px]" title={user.phone || undefined}>
+                  {user.phone || "—"}
+                </span>
+              </span>
+            </div>
           </div>
         </div>
       ),
@@ -378,59 +468,70 @@ export function UsersListPage() {
     {
       id: "actions",
       header: "Actions",
-      headerClassName: "w-[124px] text-right",
-      className: "w-[124px] text-right",
+      headerClassName: "w-[56px] text-right",
+      className: "w-[56px] text-right",
       cell: (user) => {
         const busy = actionId === user.id;
-        const actionLabel = user.is_active ? "Block" : "Unblock";
         return (
-          <div className="flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="outline"
-              disabled={Boolean(actionId)}
-              onClick={() => openEditForm(user)}
-              aria-label={`Edit ${user.email}`}
-              title="Edit user"
-              className="size-8 rounded-[8px]"
-            >
-              <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="outline"
-              disabled={Boolean(actionId)}
-              onClick={() => void handleToggleBlock(user)}
-              aria-label={`${actionLabel} ${user.email}`}
-              title={`${actionLabel} user`}
-              className={
-                user.is_active
-                  ? "size-8 rounded-[8px] text-destructive hover:text-destructive"
-                  : "size-8 rounded-[8px] text-primary hover:text-primary"
-              }
-            >
-              {busy ? (
-                <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-              ) : user.is_active ? (
-                <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
-              ) : (
-                <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
-              )}
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="destructive"
-              disabled={Boolean(actionId)}
-              onClick={() => void handleDelete(user)}
-              aria-label={`Delete ${user.email}`}
-              title="Delete user"
-              className="size-8 rounded-[8px]"
-            >
-              <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-            </Button>
+          <div className="flex justify-end">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  disabled={Boolean(actionId)}
+                  aria-label={`Actions for ${user.email}`}
+                  title="User actions"
+                  className="size-8 rounded-[8px]"
+                >
+                  {busy ? (
+                    <LoaderCircle size={15} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <MoreHorizontal size={16} strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52 rounded-xl">
+                <DropdownMenuItem onSelect={() => openEditForm(user)}>
+                  <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Edit
+                </DropdownMenuItem>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <Shield size={14} strokeWidth={1.75} aria-hidden="true" />
+                    Security
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-52 rounded-xl">
+                    <DropdownMenuItem onSelect={() => openChangePassword(user)}>
+                      <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
+                      Change password
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => void handleResetPassword(user)}>
+                      <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                      Reset password
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => void handleToggleBlock(user)}>
+                      {user.is_active ? (
+                        <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
+                      ) : (
+                        <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
+                      )}
+                      {user.is_active ? "Block user" : "Unblock user"}
+                    </DropdownMenuItem>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() => void handleDelete(user)}
+                >
+                  <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         );
       },
@@ -542,39 +643,6 @@ export function UsersListPage() {
           </DialogHeader>
 
           <form onSubmit={handleSubmitForm} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="user-email" className="text-xs font-medium text-foreground">
-                Email
-              </label>
-              <Input
-                id="user-email"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="user@example.com"
-                autoComplete="off"
-                disabled={submitting}
-                className="h-10 rounded-[8px] bg-background text-sm"
-              />
-            </div>
-
-            {!editingUser && (
-              <div className="space-y-1.5">
-                <label htmlFor="user-password" className="text-xs font-medium text-foreground">
-                  Initial password
-                </label>
-                <Input
-                  id="user-password"
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Strong password"
-                  autoComplete="new-password"
-                  disabled={submitting}
-                  className="h-10 rounded-[8px] bg-background text-sm"
-                />
-              </div>
-            )}
 
             {editingUser && (
               <div className="space-y-2">
@@ -620,6 +688,40 @@ export function UsersListPage() {
                     </p>
                   </div>
                 </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label htmlFor="user-email" className="text-xs font-medium text-foreground">
+                Email
+              </label>
+              <Input
+                id="user-email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="user@example.com"
+                autoComplete="off"
+                disabled={submitting}
+                className="h-10 rounded-[8px] bg-background text-sm"
+              />
+            </div>
+
+            {!editingUser && (
+              <div className="space-y-1.5">
+                <label htmlFor="user-password" className="text-xs font-medium text-foreground">
+                  Initial password
+                </label>
+                <Input
+                  id="user-password"
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Strong password"
+                  autoComplete="new-password"
+                  disabled={submitting}
+                  className="h-10 rounded-[8px] bg-background text-sm"
+                />
               </div>
             )}
 
@@ -691,6 +793,80 @@ export function UsersListPage() {
         </DialogContent>
       </Dialog>
 
+
+      <Dialog
+        open={passwordUser !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPasswordUser(null);
+            setNewPassword("");
+            setConfirmPassword("");
+          }
+        }}
+      >
+        <DialogContent className="rounded-2xl border-none p-5 ring-1 ring-border sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-semibold">
+              <KeyRound size={17} strokeWidth={1.75} aria-hidden="true" />
+              Change password
+            </DialogTitle>
+            <DialogDescription>
+              Set a new password for {passwordUser?.email}. It takes effect immediately.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleChangePassword} className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="list-new-password" className="text-xs font-medium text-foreground">
+                New password
+              </label>
+              <Input
+                id="list-new-password"
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                disabled={savingPassword}
+                className="h-10 rounded-[8px] bg-background text-sm"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="list-confirm-password" className="text-xs font-medium text-foreground">
+                Confirm new password
+              </label>
+              <Input
+                id="list-confirm-password"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                disabled={savingPassword}
+                className="h-10 rounded-[8px] bg-background text-sm"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPasswordUser(null)}
+                disabled={savingPassword}
+                className="h-9 rounded-[8px] text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={savingPassword}
+                className="h-9 rounded-[8px] text-xs font-semibold"
+              >
+                {savingPassword ? (
+                  <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+                ) : null}
+                Update password
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
