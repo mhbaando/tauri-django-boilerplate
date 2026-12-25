@@ -163,10 +163,10 @@ def test_delete_item(authed_client, item):
 
 ## JWT Auth Tests (SimpleJWT)
 
-Place JWT endpoint tests with the app that owns auth wiring (e.g. `apps/core/tests/test_auth_jwt.py`). Use the real endpoints instead of `force_authenticate` to verify rotation/blacklist.
+Place JWT endpoint tests in `apps/auth/tests/test_auth_jwt.py`; keep user CRUD tests in `apps/users/tests/`. Use the real endpoints instead of `force_authenticate` to verify rotation/blacklist.
 
 ```python
-# apps/core/tests/test_auth_jwt.py
+# apps/auth/tests/test_auth_jwt.py
 import pytest
 
 

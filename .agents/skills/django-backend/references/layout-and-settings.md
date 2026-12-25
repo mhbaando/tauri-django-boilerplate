@@ -1,6 +1,6 @@
 # Django Layout, Layering, Shared Building Blocks & Settings
 
-This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/`, `backend/apps/`) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI. **First app `apps.users` is implemented** (`users.User` inheriting `BaseModel`, email login, phone/photo fields, auth/profile/password endpoints); follow this layout for every new app and use `apps/users` as the reference.
+This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/`, `backend/apps/`) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI. **Two apps are implemented:** `apps.auth` (JWT login/refresh/verify only; AppConfig label `app_auth`) and `apps.users` (custom `users.User` inheriting `BaseModel` with phone/photo fields + user CRUD only). Follow this layout for every new app and use them as references.
 
 ## Top-Level Layout
 
@@ -57,7 +57,8 @@ backend/
 │   └── constants.py
 └── apps/
     ├── __init__.py
-    ├── users/                  # implemented: custom User (BaseModel) + auth/profile endpoints
+    ├── auth/                   # implemented: JWT login/refresh/verify (label app_auth)
+    ├── users/                  # implemented: custom User (BaseModel) + CRUD endpoints
     ├── core/                   # planned: health + app-level helpers
     └── <domain>/               # e.g. items/, orders/, customers/
 ```
@@ -504,34 +505,46 @@ REST_FRAMEWORK = {
 
 `common/pagination.py`: `DefaultPagination` with `page_size_query_param` if needed. `common/permissions/base.py`: shared permissions (e.g., `IsAppAuthenticated`, `IsOwner`, `ReadOnly`). `common/constants.py`: project-wide constants/choices only.
 
-### `apps/users/` (implemented reference app)
+### Implemented reference apps
+
+**`apps.auth/`** (JWT only; AppConfig `label = "app_auth"` to avoid clash with `django.contrib.auth`):
+
+```text
+apps/auth/
+├── apps.py                     # name="apps.auth", label="app_auth"
+├── urls.py                     # token/, token/refresh/, token/verify/ (mounted at /api/v1/auth/)
+├── serializers/auth.py         # EmailTokenObtainPairSerializer (normalizes email)
+├── views/auth.py               # LoginView(TokenObtainPairView)
+├── migrations/__init__.py
+└── tests/test_auth_jwt.py
+```
+
+**`apps.users/`** (users only — model + CRUD):
 
 ```text
 apps/users/
-├── apps.py, admin.py, urls.py
-├── models/{managers,user}.py     # UserManager; User(BaseModel, AbstractBaseUser, PermissionsMixin)
+├── apps.py, admin.py, urls.py  # DefaultRouter: users -> UserViewSet
+├── models/{managers,user}.py   # UserManager; User(BaseModel, AbstractBaseUser, PermissionsMixin)
 ├── validators/user.py
-├── selectors/user.py             # get_user_by_email, get_user_by_id, user_exists_by_email, list_users
-├── services/{user,auth}.py       # register_user, update_user_profile, change_user_password, blacklist_refresh_token
-├── serializers/{user,auth}.py    # UserSerializer/UserUpdateSerializer; Register/ChangePassword/Logout/EmailTokenObtainPair
-├── views/{user,auth}.py          # MeView, ChangePasswordView, RegisterView, LoginView, LogoutView
+├── selectors/user.py           # get_user_by_email, get_user_by_id, user_exists_by_email, list_users
+├── services/user.py            # create_user, update_user, delete_user (soft delete)
+├── serializers/user.py         # UserSerializer, UserCreateSerializer, UserUpdateSerializer
+├── views/user.py               # UserViewSet (CRUD; no explicit permission_classes)
 ├── migrations/
-└── tests/{test_user_selectors,test_user_services,test_user_api,test_auth_jwt}.py
+└── tests/{test_user_selectors,test_user_services,test_user_api}.py
 ```
 
-- `User` inherits `common.models.BaseModel` (UUID pk, timestamps, `created_by`/`updated_by`, soft delete) + `AbstractBaseUser` + `PermissionsMixin`.
-- Fields: `email` (unique, `USERNAME_FIELD`, normalized lowercase), `first_name`, `last_name`, `phone` (`CharField(max_length=32, blank=True)`), `photo` (`ImageField(upload_to="users/photos/", blank=True, null=True)`), `is_active`, `is_staff`.
-- `UserManager` filters out soft-deleted users from the default `objects` manager (so they cannot log in/authenticate); `all_objects` includes them.
-- `User.photo` requires Pillow and `MEDIA_ROOT`/`MEDIA_URL` (routed to `backend/media/`, gitignored). Global DRF parsers include JSON + multipart + form so `PATCH /api/v1/users/me/` can upload a photo as multipart.
-- Services set `created_by`/`updated_by` (register: nullable; profile/password updates: `actor=request.user`). Serializers never accept audit fields.
-- Endpoints: `POST /api/v1/auth/register/`, `/api/v1/auth/token/` (email+password), `/api/v1/auth/token/refresh/`, `/api/v1/auth/token/verify/`, `/api/v1/auth/logout/`, `GET/PATCH /api/v1/users/me/`, `POST /api/v1/users/me/password/`.
+- `User` inherits `common.models.BaseModel` + `AbstractBaseUser` + `PermissionsMixin`; fields: `email` (unique, `USERNAME_FIELD`, normalized lowercase), `first_name`, `last_name`, `phone` (`CharField(max_length=32, blank=True)`), `photo` (`ImageField(upload_to="users/photos/", blank=True, null=True)`), `is_active`, `is_staff`.
+- `UserManager` filters soft-deleted users out of default `objects` (they cannot log in/authenticate); `all_objects` includes them.
+- `photo` requires Pillow + `MEDIA_ROOT`/`MEDIA_URL` (`backend/media/`, gitignored); global DRF parsers include JSON + multipart + form for multipart uploads.
+- Services set `created_by`/`updated_by` from `actor=request.user`; serializers never expose/accept audit fields; delete is soft delete.
+- User CRUD uses DRF's global default permission (`IsAuthenticated`); do not add `permission_classes = [IsAuthenticated]` to views.
 
 ### `apps/core/` (planned)
 
 Installed app for app-level shared functionality:
-- `views/health.py` — public `GET /api/health/` → `{"status": "ok"}` (`@api_view`, `authentication_classes([])`, `permission_classes([AllowAny])`).
-- Custom token serializers/views (if custom JWT claims are needed) live here or in `common/` — not inside `config/api/v1/urls.py`.
-- DRF's default auth is `rest_framework_simplejwt.authentication.JWTAuthentication`; JWT wiring is already in `config/api/v1/urls.py` and `config/settings/base.py`.
+- `views/health.py` — public `GET /api/health/` → `{"status": "ok"}` (`@api_view`, `authentication_classes([])`, `permission_classes([AllowAny])` — the explicit `AllowAny` is justified because it differs from the global default).
+- Custom JWT serializers/views belong in `apps/auth/`; health/shared API helpers belong here.
 
 ## Settings Split (scaffolded)
 
@@ -590,6 +603,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "apps.users",
+    "apps.auth",
     "channels",
     "rest_framework",
     "rest_framework_simplejwt",
@@ -772,67 +786,73 @@ REST_FRAMEWORK = {
 
 Confirm `build.devUrl` in `tauri.conf.json` matches the dev origin you allow. If `django-cors-headers` does not match the custom scheme, add `CORS_ALLOWED_ORIGIN_REGEXES = [r"^tauri://localhost$"]`.
 
-## REST Framework + JWT (scaffolded)
+## REST Framework + JWT + Auth App (scaffolded)
 
 `djangorestframework-simplejwt` is installed and configured. DRF defaults:
 
 - `DEFAULT_AUTHENTICATION_CLASSES = ["rest_framework_simplejwt.authentication.JWTAuthentication"]`
-- `DEFAULT_PERMISSION_CLASSES = ["rest_framework.permissions.IsAuthenticated"]`
+- `DEFAULT_PERMISSION_CLASSES = ["rest_framework.permissions.IsAuthenticated"]` — **global default**: views rely on this; do not add `permission_classes = [IsAuthenticated]` everywhere. Override permissions only when a view/action genuinely differs (e.g., `AllowAny` on public health).
+- `DEFAULT_PARSER_CLASSES` includes JSON, multipart, and form (photo upload support).
 - `SIMPLE_JWT` in `config/settings/base.py`: access 15 min, refresh 7 days, refresh rotation, blacklist after rotation, `UPDATE_LAST_LOGIN=True`, `AUTH_HEADER_TYPES=("Bearer",)`.
 - `rest_framework_simplejwt` and `rest_framework_simplejwt.token_blacklist` are in `INSTALLED_APPS`; blacklist migrations are applied.
 
-`config/api/v1/urls.py` (mounted at `/api/v1/` by `config/urls.py`) includes app URL modules; auth/user routes live in `apps/users/urls.py`:
+### Routing
 
 ```python
-# config/api/v1/urls.py
+# config/api/v1/urls.py  (mounted at /api/v1/ by config/urls.py)
 from django.urls import include, path
 
 urlpatterns = [
+    path("auth/", include("apps.auth.urls")),
     path("", include("apps.users.urls")),
     # path("", include("apps.items.urls")),
 ]
 ```
 
-`apps/users/urls.py` (implemented endpoints):
-
 ```python
+# apps/auth/urls.py  -> /api/v1/auth/...
 from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView, TokenVerifyView
 
-from apps.users.views import ChangePasswordView, LoginView, LogoutView, MeView, RegisterView
+from apps.auth.views import LoginView
 
 urlpatterns = [
-    path("auth/register/", RegisterView.as_view(), name="auth_register"),
-    path("auth/token/", LoginView.as_view(), name="token_obtain_pair"),
-    path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
-    path("auth/token/verify/", TokenVerifyView.as_view(), name="token_verify"),
-    path("auth/logout/", LogoutView.as_view(), name="auth_logout"),
-    path("users/me/", MeView.as_view(), name="user_me"),
-    path("users/me/password/", ChangePasswordView.as_view(), name="user_change_password"),
+    path("token/", LoginView.as_view(), name="token_obtain_pair"),
+    path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("token/verify/", TokenVerifyView.as_view(), name="token_verify"),
 ]
 ```
 
+```python
+# apps/users/urls.py  -> /api/v1/users/, /api/v1/users/{id}/
+from rest_framework.routers import DefaultRouter
+
+from apps.users.views import UserViewSet
+
+router = DefaultRouter()
+router.register("users", UserViewSet, basename="user")
+urlpatterns = router.urls
+```
+
+### Endpoints
+
 | Endpoint | Method | Auth | Body | Response |
 | --- | --- | --- | --- | --- |
-| `/api/v1/auth/register/` | POST | public | `{"email", "password", "first_name?", "last_name?", "phone?"}` | `201 {"user", "access", "refresh"}` |
 | `/api/v1/auth/token/` | POST | public | `{"email", "password"}` | `{"access", "refresh"}` |
 | `/api/v1/auth/token/refresh/` | POST | public | `{"refresh"}` | `{"access", "refresh"}` (rotated) |
 | `/api/v1/auth/token/verify/` | POST | public | `{"token"}` | `200` or `401` |
-| `/api/v1/auth/logout/` | POST | public | `{"refresh"}` | `204` (blacklists refresh) |
-| `/api/v1/users/me/` | GET/PATCH | Bearer | `{"email?", "first_name?", "last_name?", "phone?", "photo?"}` (photo via multipart) | user object |
-| `/api/v1/users/me/password/` | POST | Bearer | `{"old_password", "new_password"}` | `204` |
+| `/api/v1/users/` | GET | Bearer (default) | — | user list |
+| `/api/v1/users/` | POST | Bearer (default) | `{"email", "password", "first_name?", "last_name?", "phone?"}` | `201` user |
+| `/api/v1/users/{id}/` | GET | Bearer (default) | — | user |
+| `/api/v1/users/{id}/` | PUT/PATCH | Bearer (default) | `{"email?", "first_name?", "last_name?", "phone?", "photo?"}` (`photo` via multipart) | user |
+| `/api/v1/users/{id}/` | DELETE | Bearer (default) | — | `204` (soft delete) |
 
-Client usage:
-
-```http
-Authorization: Bearer <access_token>
-```
-
-Custom claims (only if needed): subclass `TokenObtainPairSerializer` (reference: `apps/users/serializers/auth.py::EmailTokenObtainPairSerializer`), add claims in `get_token()`, and wire a `TokenObtainPairView` subclass in `apps/users/urls.py`.
-
-- Token views set their own `authentication_classes`/`permission_classes` so login/refresh work despite global `IsAuthenticated`.
+- JWT is stateless: **no logout endpoint**; refresh rotation + blacklist handles replay of used refresh tokens.
+- Token views set their own `authentication_classes`/`permission_classes` so login/refresh/verify work despite global `IsAuthenticated`.
 - `rest_framework_simplejwt.token_blacklist` must stay in `INSTALLED_APPS` + migrated when `BLACKLIST_AFTER_ROTATION=True`.
 - JWT signing uses Django `SECRET_KEY` (no separate env needed). Rotating `SECRET_KEY` invalidates all outstanding tokens.
+- Custom claims (only if needed): subclass `TokenObtainPairSerializer` (reference: `apps/auth/serializers/auth.py::EmailTokenObtainPairSerializer`), extend `get_token()`, and wire a `TokenObtainPairView` subclass in `apps/auth/urls.py`.
+- User CRUD lives in `apps/users/` only (`UserViewSet` → selectors/services). `apps/auth/` handles only JWT. Don't mix responsibilities.
 - `DJANGO_AUTH_TOKEN` is an optional local sidecar handshake token, not API auth; DRF/JWT is the primary auth.
 
 ## pyproject.toml (actual scaffold)

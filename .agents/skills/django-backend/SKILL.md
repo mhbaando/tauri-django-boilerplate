@@ -5,12 +5,14 @@ description: Use when working on the Django REST backend in this repository — 
 
 # Django REST Backend
 
-Operational rules for `backend/`. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`config/settings/{base,dev,prod}.py`, PostgreSQL, Redis cache + Channels layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, `.env`, `common/` foundation). **First app `apps.users` is implemented** (custom `users.User` inheriting `BaseModel`, email login, auth/profile/password endpoints, tests) — use it as the reference for the layered layout below. Read `references/layout-and-settings.md` for the full layout, layering contract, shared `common/` building blocks and code examples; `references/drf-testing.md` for API/testing patterns; `references/packaging-sidecar.md` before changing the frozen entrypoint or runtime env contract.
+Operational rules for `backend/`. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`config/settings/{base,dev,prod}.py`, PostgreSQL, Redis cache + Channels layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, `.env`, `common/` foundation). **Two apps are implemented:** `apps.auth` (JWT login/refresh/verify only; AppConfig label `app_auth`) and `apps.users` (custom `users.User` inheriting `BaseModel` + user CRUD). Use them as the reference for the layered layout below. Read `references/layout-and-settings.md` for the full layout, layering contract, shared `common/` building blocks and code examples; `references/drf-testing.md` for API/testing patterns; `references/packaging-sidecar.md` before changing the frozen entrypoint or runtime env contract.
 
 ## Ground Rules
 
 - **Python 3.14+**, **Django 5.2.20 (pinned exactly — do not upgrade to 6.x)**, **Django REST Framework**, **djangorestframework-simplejwt 5.5.1**, managed with **uv** (`pyproject.toml` + `uv.lock`). Quality: **ruff** + **pytest-django**.
-- **Auth**: DRF defaults to `rest_framework_simplejwt.authentication.JWTAuthentication` + `IsAuthenticated`. Auth/user endpoints live in `apps/users/urls.py` (included by `config/api/v1/urls.py`): `POST /api/v1/auth/register/`, `POST /api/v1/auth/token/` (email + password), `POST /api/v1/auth/token/refresh/`, `POST /api/v1/auth/token/verify/`, `POST /api/v1/auth/logout/`, `GET/PATCH /api/v1/users/me/`, `POST /api/v1/users/me/password/`. `SIMPLE_JWT` is configured in `config/settings/base.py` (15-min access, 7-day refresh, refresh rotation + blacklist); `rest_framework_simplejwt.token_blacklist` is in `INSTALLED_APPS` and migrated. Clients send `Authorization: Bearer <access>`. Custom user is `users.User` (`AUTH_USER_MODEL="users.User"`, inherits `BaseModel`); `USERNAME_FIELD="email"`; fields include `phone` and `photo` (`ImageField`, uploads under `users/photos/`, Pillow + `MEDIA_ROOT` required, photo upload via multipart PATCH); `UserManager` excludes soft-deleted users.
+- **Auth**: DRF defaults to `rest_framework_simplejwt.authentication.JWTAuthentication` + `IsAuthenticated`. `apps.auth` (label `app_auth`) owns JWT only, mounted at `/api/v1/auth/`: `POST token/` (email + password), `POST token/refresh/`, `POST token/verify/`. JWT is stateless — **no logout endpoint**. `apps.users` owns user CRUD only: `GET/POST /api/v1/users/`, `GET/PUT/PATCH/DELETE /api/v1/users/{id}/` via `UserViewSet` → selectors/services; delete is soft delete. `SIMPLE_JWT` is configured in `config/settings/base.py` (15-min access, 7-day refresh, refresh rotation + blacklist); `rest_framework_simplejwt.token_blacklist` is in `INSTALLED_APPS` and migrated. Clients send `Authorization: Bearer <access>`. Custom user is `users.User` (`AUTH_USER_MODEL="users.User"`, inherits `BaseModel`); `USERNAME_FIELD="email"`; fields include `phone` and `photo` (`ImageField`, uploads under `users/photos/`, Pillow + `MEDIA_ROOT` required, photo upload via multipart); `UserManager` excludes soft-deleted users.
+- **Permissions**: `REST_FRAMEWORK` sets `DEFAULT_PERMISSION_CLASSES = ["rest_framework.permissions.IsAuthenticated"]`; do NOT add redundant `permission_classes = [IsAuthenticated]` to every view. Override only for genuinely different access (e.g., public endpoint, staff-only). SimpleJWT token views handle their own public access.
+- **Keep scope tight**: auth app = JWT login/refresh/verify only; users app = user CRUD only; don't add unnecessary endpoints (no logout with stateless JWT; no duplicate auth views).
 - **API versioning**: all domain/auth routes live under `/api/v1/` (mounted in `config/urls.py` via `re_path(r"^api/(?P<version>v1)/", include("config.api.v1.urls"))`); DRF `URLPathVersioning` with `DEFAULT_VERSION="v1"`, `ALLOWED_VERSIONS=["v1"]`. New endpoints go in the current version module (`config/api/v1/urls.py` includes app `urls.py` files). Because `URLPathVersioning` passes the named URL kwarg `version` into views, custom `APIView` handlers must accept `*args, **kwargs` (viewsets/generics already do). Breaking changes add a new `config/api/v2/urls.py`, a matching mount, and `"v2"` in `ALLOWED_VERSIONS`; keep v1 working. Only `/api/health/` is unversioned (sidecar liveness probe).
 - **PostgreSQL** via psycopg 3 configured by `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`; `.env` is loaded by `python-dotenv` in `config/settings/base.py`. No SQLite fallback.
 - **ASGI + WebSockets**: served by **uvicorn** (`uvicorn[standard]`) with **Django Channels**; WebSockets use the `channels_redis` Redis channel layer. Redis (`REDIS_URL`, default `redis://127.0.0.1:6379/0`) backs both `CHANNEL_LAYERS` and Django `CACHES`. `config/asgi.py` is a `ProtocolTypeRouter` (`http` + `websocket`) reading routes from `config/routing.py`. Do not add daphne; dev runs uvicorn directly (`uv run uvicorn config.asgi:application --env-file .env --reload --host 127.0.0.1 --port 8000`).
@@ -91,7 +93,8 @@ backend/
 │   └── constants.py
 └── apps/
     ├── __init__.py
-    ├── users/                  # implemented reference app (User model + auth/profile endpoints)
+    ├── auth/                   # implemented: JWT login/refresh/verify (label app_auth)
+    ├── users/                  # implemented reference app: User model + CRUD endpoints
     ├── core/                   # planned: health + app-level helpers
     └── <domain>/               # e.g. items/
         ├── __init__.py
@@ -184,18 +187,13 @@ Name migrations meaningfully (`-n add_status_field`). Test migrations against re
 
 ### Auth (SimpleJWT)
 
-- **Endpoints** (implemented in `apps/users/urls.py`, included by `config/api/v1/urls.py`):
-  - `POST /api/v1/auth/register/` → `{email, password, first_name?, last_name?}` → `201 {user, access, refresh}`
-  - `POST /api/v1/auth/token/` → `{email, password}` → `{access, refresh}` (email normalized)
-  - `POST /api/v1/auth/token/refresh/` → `{refresh}` → `{access, refresh}` (rotation enabled; old refresh is blacklisted)
-  - `POST /api/v1/auth/token/verify/` → `{token}` → `200` or `401`
-  - `POST /api/v1/auth/logout/` → `{refresh}` → `204` (blacklists refresh token)
-  - `GET/PATCH /api/v1/users/me/` → authenticated profile (email, names; audit fields never accepted)
-  - `POST /api/v1/users/me/password/` → `{old_password, new_password}` → `204`
+- **Endpoints**:
+  - `apps.auth` (mounted at `/api/v1/auth/`): `POST token/` → `{email, password}` → `{access, refresh}`; `POST token/refresh/` → `{refresh}` → `{access, refresh}` (rotated; old refresh blacklisted); `POST token/verify/` → `{token}` → `200`/`401`.
+  - `apps.users` (router at `/api/v1/users/`): `GET /users/` list; `POST /users/` create (`{email, password, first_name?, last_name?, phone?}`); `GET /users/{id}/` retrieve; `PUT/PATCH /users/{id}/` update (`email?, first_name?, last_name?, phone?, photo?`); `DELETE /users/{id}/` soft delete. All use the global `IsAuthenticated` default (no explicit `permission_classes` in views).
 - **Client usage**: send `Authorization: Bearer <access>` on DRF requests. Access lifetime 15 min; refresh lifetime 7 days; refresh before expiry and store tokens securely.
 - **Config**: `SIMPLE_JWT` in `config/settings/base.py`; `rest_framework_simplejwt.token_blacklist` in `INSTALLED_APPS` and migrated; JWT signed with Django `SECRET_KEY` (rotating it invalidates all tokens).
-- **Custom claims**: subclass `TokenObtainPairSerializer` (see `apps/users/serializers/auth.py::EmailTokenObtainPairSerializer`), extend `get_token()`, and use a `TokenObtainPairView` subclass wired in `apps/users/urls.py`. Keep custom serializers/views in the owning app, not inline in urls.
-- **Public endpoints**: `/api/health/` uses `permission_classes([AllowAny])` and empty authentication. Login/token endpoints are intentionally unauthenticated (SimpleJWT views set their own permission/authentication classes).
+- **Custom claims**: subclass `TokenObtainPairSerializer` (see `apps/auth/serializers/auth.py::EmailTokenObtainPairSerializer`), extend `get_token()`, and use a `TokenObtainPairView` subclass wired in `apps/auth/urls.py`. Keep custom serializers/views in the owning app, not inline in urls.
+- **Public endpoints**: `/api/health/` (planned) uses `permission_classes([AllowAny])` and empty authentication. Login/token endpoints are intentionally unauthenticated (SimpleJWT views set their own permission/authentication classes); do not remove global `IsAuthenticated` for them.
 - **Sidecar token**: `DJANGO_AUTH_TOKEN` is optional and separate from JWT; use it only for local Rust↔Django handshake if needed (`secrets.compare_digest`). JWT is the primary API auth.
 - Always `DEBUG=False` in packaged builds; store `SECRET_KEY` per install.
 
@@ -211,7 +209,7 @@ uv run ruff format --check .
 ```
 
 - `pytest-django` + DRF `APIClient`; mark DB tests `@pytest.mark.django_db`.
-- Test services directly (business rules, atomicity, error cases), selectors (filtering), views (status/auth/validation), and the JWT flow (obtain/verify/refresh/rotation/blacklist + 401 on bad credentials). Don't test DRF internals.
+- Test services directly (business rules, atomicity, error cases), selectors (filtering), views (CRUD status/auth/validation/soft delete/phone/photo), and the JWT flow in `apps/auth/tests/` (obtain/verify/refresh/rotation/blacklist + 401 on bad credentials + soft-deleted user cannot login). Don't test DRF internals.
 - WebSocket consumers: `channels.testing.WebsocketCommunicator` (see `references/drf-testing.md`).
 
 ### Frozen sidecar
@@ -238,6 +236,8 @@ uv run ruff format --check .
 - Switching DB engine silently — the project is PostgreSQL-only; treat any SQLite change as an explicit architecture decision and update docs.
 - `DEBUG=True` or a committed `SECRET_KEY` in a packaged build.
 - Missing hidden imports / package data in PyInstaller (especially `channels`, `channels_redis`, `uvicorn`) — always smoke-test the frozen binary.
-- JWT pitfalls: `BLACKLIST_AFTER_ROTATION` requires `rest_framework_simplejwt.token_blacklist` in `INSTALLED_APPS` + `migrate`; changing `SECRET_KEY` invalidates all tokens; don't put business logic in a custom token serializer; never override DRF permission classes to `AllowAny` globally.
+- JWT pitfalls: `BLACKLIST_AFTER_ROTATION` requires `rest_framework_simplejwt.token_blacklist` in `INSTALLED_APPS` + `migrate`; changing `SECRET_KEY` invalidates all tokens; don't put business logic in a custom token serializer; never override DRF permission classes to `AllowAny` globally; no logout endpoint with stateless JWT.
+- Permission pitfalls: don't repeat `permission_classes = [IsAuthenticated]` in every view (it's the global DRF default); set permissions explicitly only when access differs.
+- App separation pitfalls: don't put token/login endpoints in `users` or user CRUD in `auth`; `apps.auth` AppConfig needs `label = "app_auth"` because `django.contrib.auth` already uses label `auth`.
 - Versioning pitfalls: adding unversioned routes outside `/api/v1/`; breaking v1 in place instead of adding v2; mounting a v2 URLconf without adding `"v2"` to `ALLOWED_VERSIONS` (DRF returns 404); hardcoding `/api/...` paths in clients/frontend instead of `/api/v1/...`; custom `APIView` handlers missing `*args, **kwargs` (URLPathVersioning passes `version` kwarg → `TypeError`).
 - Custom-user pitfalls: `AUTH_USER_MODEL` must be set before the first migration (swapping later requires a DB reset/migration); keep `UserManager.objects` filtered to alive users so soft-deleted users cannot log in or authenticate via JWT; never expose password/audit fields in serializers.

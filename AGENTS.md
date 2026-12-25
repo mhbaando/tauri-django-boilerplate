@@ -5,7 +5,7 @@ Reusable desktop-app boilerplate: **Tauri v2 (Rust)** desktop shell + **Vite fro
 ## Current Status
 
 Scaffolded so far:
-- **Backend**: Django 5.2.20 + DRF + SimpleJWT in `backend/` (`uv`, PostgreSQL via psycopg 3, Redis cache + Channels channel layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, settings split `config/settings/{base,dev,prod}.py`, `.env` loaded with python-dotenv, shared `common/` foundation, **first app `apps.users` implemented** — custom email-login User model, JWT auth, profile + password endpoints, 28 tests passing).
+- **Backend**: Django 5.2.20 + DRF + SimpleJWT in `backend/` (`uv`, PostgreSQL via psycopg 3, Redis cache + Channels channel layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, settings split `config/settings/{base,dev,prod}.py`, `.env` loaded with python-dotenv, shared `common/` foundation, **two implemented apps**: `apps.auth` (JWT login, refresh, verify) and `apps.users` (custom email-login User model + user CRUD), 28 tests passing).
 - **Frontend / Tauri**: not scaffolded yet.
 
 Until a path exists on disk, treat the layout and commands below as the **target contract**. Do not introduce an alternative layout without updating this file first.
@@ -68,7 +68,8 @@ tauri-django-boilerplate/
 │   │   ├── permissions/          # shared DRF permissions
 │   │   └── validators/           # shared validators
 │   └── apps/                     # domain Django apps
-│       ├── users/                # implemented: custom User + auth/user endpoints
+│       ├── auth/                 # implemented: JWT login, refresh, verify (label app_auth)
+│       ├── users/                # implemented: custom User model + CRUD endpoints
 │       ├── core/                 # planned: health endpoint + app-level helpers
 │       └── <domain>/             # e.g. items/
 │           ├── apps.py
@@ -111,7 +112,7 @@ tauri-django-boilerplate/
 - **Loopback only**: Django must bind `127.0.0.1`, never `0.0.0.0`.
 - **Database**: PostgreSQL (psycopg 3), configured by `POSTGRES_*` env vars. Dev reads them from `backend/.env`; packaged builds receive them from Rust. Generated secrets live in the Tauri app data directory — never inside the app bundle or repo.
 - **Redis**: Django cache + Channels channel layer, configured by `REDIS_URL` (`redis://127.0.0.1:6379/0` in dev).
-- **API**: JSON only in production. **URL-path versioned**: all domain/auth routes live under `/api/v1/` (`config/api/v1/urls.py` includes each app's `urls.py`; mounted in `config/urls.py` via `re_path(r"^api/(?P<version>v1)/", include("config.api.v1.urls"))`); DRF uses `URLPathVersioning` (`DEFAULT_VERSION="v1"`, `ALLOWED_VERSIONS=["v1"]`). Future versions add `config/api/v2/urls.py`, a matching mount, and `"v2"` in `ALLOWED_VERSIONS`. DRF defaults: SimpleJWT `JWTAuthentication` + `IsAuthenticated`; login identifier is **email** (`AUTH_USER_MODEL="users.User"`, inherits `common.models.BaseModel`). Endpoints owned by `apps/users/urls.py`: `POST /api/v1/auth/register/`, `POST /api/v1/auth/token/` (email + password), `POST /api/v1/auth/token/refresh/`, `POST /api/v1/auth/token/verify/`, `POST /api/v1/auth/logout/` (blacklists refresh), `GET/PATCH /api/v1/users/me/`, `POST /api/v1/users/me/password/`. The only unversioned operational endpoint is the sidecar liveness probe `GET /api/health/` → `{"status": "ok"}` (planned, public).
+- **API**: JSON only in production. **URL-path versioned**: all domain/auth routes live under `/api/v1/` (`config/api/v1/urls.py` includes each app's `urls.py`; mounted in `config/urls.py` via `re_path(r"^api/(?P<version>v1)/", include("config.api.v1.urls"))`); DRF uses `URLPathVersioning` (`DEFAULT_VERSION="v1"`, `ALLOWED_VERSIONS=["v1"]`). Future versions add `config/api/v2/urls.py`, a matching mount, and `"v2"` in `ALLOWED_VERSIONS`. DRF defaults: SimpleJWT `JWTAuthentication` + `IsAuthenticated` (global default permission — do NOT repeat `permission_classes = [IsAuthenticated]` in views; override only for explicit public/different access); login identifier is **email** (`AUTH_USER_MODEL="users.User"`, inherits `common.models.BaseModel`, fields include `phone` + `photo`). `apps.auth` owns JWT endpoints mounted at `/api/v1/auth/`: `POST token/` (email + password), `POST token/refresh/`, `POST token/verify/`. `apps.users` owns user CRUD: `GET/POST /api/v1/users/`, `GET/PUT/PATCH/DELETE /api/v1/users/{id}/`. JWT is stateless — no logout endpoint. The only unversioned operational endpoint is the sidecar liveness probe `GET /api/health/` → `{"status": "ok"}` (planned, public).
 - **Tauri origins** for CORS/CSRF: `tauri://localhost` (macOS/Linux), `http://tauri.localhost` (Windows), `https://tauri.localhost`, plus the Vite dev origin (`http://localhost:1420`).
 
 Environment variables passed by Rust to Django (target contract):
@@ -172,6 +173,8 @@ scripts/build-sidecar.sh
 - Keep Django settings split (`base`/`dev`/`prod`) and driven by environment variables.
 - **Common model base**: every concrete model inherits `common.models.BaseModel` — UUID `id`, `created_at`/`updated_at`, nullable `created_by`/`updated_by` audit FKs, and soft delete (`deleted_at`). Default manager `objects` hides soft-deleted rows; `all_objects` includes them; `objects.with_deleted()`, `objects.only_deleted()`; `.delete()` soft-deletes, `.restore()` restores, `.hard_delete()` permanently deletes. Audit fields are set by services (never by serializers/clients).
 - **Backend layering**: each domain app splits concerns into folders (`models/`, `selectors/`, `services/`, `serializers/`, `views/`, …). Views are thin; writes go through `services` (atomic), reads through `selectors`; serializers only validate/shape data; models hold schema + invariants. Shared building blocks (abstract models, mixins, utils, exceptions) live in `backend/common/`, never in an app. Package `__init__.py` files re-export the public API of each layer. Full rules: `.agents/skills/django-backend/references/layout-and-settings.md`.
+- **Auth separation**: `apps.auth` handles only JWT (login/refresh/verify). `apps.users` handles only user CRUD (create/update/delete/list/retrieve). Do not mix auth endpoints into users or user CRUD into auth; no logout endpoint with stateless JWT.
+- **Permissions**: DRF default is `IsAuthenticated` via `DEFAULT_PERMISSION_CLASSES`; don't add redundant `permission_classes = [IsAuthenticated]` to views. Set permissions explicitly only when a view/action genuinely differs (e.g., public endpoints).
 - **API versioning**: never add new domain routes outside `/api/v1/` (or the current version). New endpoints go in the current version's URL module; breaking changes create a new version (`config/api/v2/urls.py`) while keeping v1 working. Keep domain apps version-agnostic where possible; use version-specific serializers/views only when the contract changes. The `/api/health/` liveness probe stays unversioned for the Rust sidecar manager.
 - Any new dependency must be justified; prefer existing stack pieces over adding new frameworks/plugins.
 - Update this file and the relevant stack doc when conventions or paths change.
