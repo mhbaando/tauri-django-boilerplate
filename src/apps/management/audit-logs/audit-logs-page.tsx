@@ -213,8 +213,8 @@ export function AuditLogsPage() {
     {
       id: "actions",
       header: "Actions",
-      headerClassName: "w-[52px] text-right",
-      className: "w-[52px] text-right",
+      headerClassName: "w-[72px] text-right",
+      className: "w-[72px] text-right",
       cell: (log) => (
         <Button
           type="button"

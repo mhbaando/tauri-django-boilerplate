@@ -163,6 +163,7 @@ export function DataTable<T>({
     index: number,
   ) => {
     if (!onRowClick) return;
+    if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       onRowClick(row, index);
@@ -219,7 +220,7 @@ export function DataTable<T>({
         containerClassName={fixedLayout ? "overflow-x-hidden" : undefined}
       >
         {caption && <TableCaption className="sr-only">{caption}</TableCaption>}
-        <TableHeader className="[&>tr>th:last-child]:pr-4">
+        <TableHeader>
           <TableRow className="bg-muted/40 hover:bg-muted/40">
             {selectable && (
               <TableHead className="w-10 px-3">
@@ -245,7 +246,7 @@ export function DataTable<T>({
           </TableRow>
         </TableHeader>
 
-        <TableBody className="[&>tr>td:last-child]:pr-4">
+        <TableBody>
           {loading ? (
             Array.from({ length: loadingRows }).map((_, rowIndex) => (
               <TableRow key={`skeleton-${rowIndex}`}>
@@ -300,7 +301,7 @@ export function DataTable<T>({
                           const target = event.target as HTMLElement | null;
                           if (
                             target?.closest(
-                              "button, a, input, select, textarea, [role='button']",
+                              "button, a, input, select, textarea, [role='button'], [role='menuitem'], [role='menu'], [role='dialog'], [data-radix-popper-content-wrapper], [data-row-click-ignore]",
                             )
                           ) {
                             return;

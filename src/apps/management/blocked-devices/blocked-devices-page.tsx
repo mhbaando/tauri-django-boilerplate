@@ -328,8 +328,8 @@ export function BlockedDevicesPage() {
     {
       id: "actions",
       header: "Actions",
-      headerClassName: "text-right",
-      className: "text-right",
+      headerClassName: "w-[104px] text-right",
+      className: "w-[104px] text-right",
       cell: (entry) => {
         const busy = actionId === entry.id;
         const actionLabel = entry.is_active ? "Unblock" : "Block";

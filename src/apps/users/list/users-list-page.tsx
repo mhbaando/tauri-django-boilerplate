@@ -466,12 +466,16 @@ export function UsersListPage() {
     {
       id: "actions",
       header: "Actions",
-      headerClassName: "w-[56px] text-right",
-      className: "w-[56px] text-right",
+      headerClassName: "w-[72px] text-right",
+      className: "w-[72px] text-right",
       cell: (user) => {
         const busy = actionId === user.id;
         return (
-          <div className="flex justify-end">
+          <div
+            className="flex justify-end"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
