@@ -1,8 +1,45 @@
-import { UserPlus, Users } from "lucide-react";
+import { UserPlus } from "lucide-react";
 
+import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePageTitle } from "@/hooks/use-page-title";
+
+type UserRow = {
+  id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  is_active: boolean;
+};
+
+const userColumns: DataTableColumn<UserRow>[] = [
+  {
+    id: "email",
+    header: "Email",
+    cell: (user) => <span className="font-medium text-foreground">{user.email}</span>,
+  },
+  {
+    id: "name",
+    header: "Name",
+    cell: (user) => [user.first_name, user.last_name].filter(Boolean).join(" ") || "—",
+  },
+  {
+    id: "phone",
+    header: "Phone",
+    cell: (user) => <span className="font-mono text-xs">{user.phone || "—"}</span>,
+  },
+  {
+    id: "status",
+    header: "Status",
+    cell: (user) => (
+      <Badge variant={user.is_active ? "default" : "outline"}>
+        {user.is_active ? "Active" : "Inactive"}
+      </Badge>
+    ),
+  },
+];
 
 export function UsersPage() {
   usePageTitle("Users");
@@ -21,32 +58,20 @@ export function UsersPage() {
             User accounts and workspace membership.
           </p>
         </div>
-        <Button type="button" size="sm" className="h-9 rounded-[8px] gap-1.5">
+        <Button type="button" size="sm" className="h-9 gap-1.5 rounded-[8px]">
           <UserPlus size={15} strokeWidth={1.75} aria-hidden="true" />
           Add user
         </Button>
       </div>
 
-      <Card className="rounded-[8px]">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base font-semibold">
-            <Users size={17} strokeWidth={1.75} aria-hidden="true" />
-            User list
-          </CardTitle>
-          <CardDescription>
-            User list view is ready to connect to the users API.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="rounded-lg border border-dashed border-border bg-background/50 px-4 py-10 text-center">
-            <p className="text-sm font-medium text-foreground">No user list wired yet</p>
-            <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-              This route is in place under the sidebar menu. Connect it to the paginated users
-              endpoint next.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <DataTable
+        caption="Users"
+        columns={userColumns}
+        rows={[]}
+        getRowId={(user) => user.id}
+        emptyTitle="User list is ready to connect"
+        emptyDescription="This table will render the paginated users endpoint."
+      />
     </div>
   );
 }
