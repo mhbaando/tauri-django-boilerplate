@@ -1,5 +1,4 @@
 from rest_framework import mixins, status, viewsets
-from rest_framework.permissions import IsAdminUser
 
 from apps.security.selectors.blocklist import list_active_blocks
 from apps.security.serializers.blocklist import (
@@ -17,8 +16,6 @@ class BlocklistViewSet(
     viewsets.GenericViewSet,
 ):
     """Staff-only blocklist management: list, block entity, unblock entry."""
-
-    permission_classes = [IsAdminUser]
 
     def get_queryset(self):
         return list_active_blocks(

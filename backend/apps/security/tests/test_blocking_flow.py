@@ -1,4 +1,5 @@
 import pytest
+from django.contrib.auth.models import Permission
 from rest_framework.test import APIClient
 
 from apps.auth.models import Device
@@ -149,6 +150,7 @@ def test_five_wrong_passwords_block_user_devices_and_ip(api_client, user, mailou
         password=PASSWORD,
         is_staff=True,
     )
+    staff.user_permissions.set(Permission.objects.all())
     staff_client = APIClient()
     staff_client.force_authenticate(staff)
 

@@ -1,4 +1,5 @@
 import pytest
+from django.contrib.auth.models import Permission
 from rest_framework.test import APIClient
 
 from apps.audit.models import AuditLog, ErrorLog
@@ -13,6 +14,7 @@ def _staff_client():
         password=PASSWORD,
         is_staff=True,
     )
+    staff.user_permissions.set(Permission.objects.all())
     client = APIClient()
     client.force_authenticate(staff)
     return client, staff
@@ -25,8 +27,12 @@ def test_audit_and_error_endpoints_are_staff_only(api_client, user):
         assert res.status_code == 401
         assert res.json()["error"] is True
 
+    no_permissions = User.objects.create_user(
+        email="no-perms@example.com",
+        password=PASSWORD,
+    )
     non_staff = APIClient()
-    non_staff.force_authenticate(user)
+    non_staff.force_authenticate(no_permissions)
     for path in ("/api/v1/audit/logs/", "/api/v1/audit/errors/"):
         res = non_staff.get(path)
         assert res.status_code == 403

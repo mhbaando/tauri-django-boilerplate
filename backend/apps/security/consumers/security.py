@@ -6,6 +6,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.conf import settings
 
 from apps.auth.services.tokens import authenticate_access_token
+from apps.permissions.services.realtime import permissions_group
 from apps.security.services.blocklist import is_ip_blocked
 from apps.security.services.realtime import device_group, ip_group, user_group
 from common.exceptions import AccessDeniedError, AuthenticationError
@@ -87,7 +88,7 @@ class SecurityConsumer(AsyncJsonWebsocketConsumer):
         if task and not task.done():
             task.cancel()
 
-        groups = [user_group(user.id), device_group(device.id)]
+        groups = [user_group(user.id), device_group(device.id), permissions_group(user.id)]
         if client_ip:
             groups.append(ip_group(client_ip))
         for group in groups:
@@ -105,6 +106,15 @@ class SecurityConsumer(AsyncJsonWebsocketConsumer):
     async def _reject(self, message: str, *, code: int) -> None:
         await self.send_json({"type": "security.error", "message": message})
         await self.close(code=code)
+
+    async def permissions_updated(self, event):
+        await self.send_json(
+            {
+                "type": "permissions.updated",
+                "version": event.get("version"),
+                "permissions": event.get("permissions", []),
+            }
+        )
 
     async def security_blocked(self, event):
         await self.send_json(

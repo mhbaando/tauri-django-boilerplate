@@ -1,5 +1,4 @@
 from rest_framework import viewsets
-from rest_framework.permissions import IsAdminUser
 
 from apps.audit.selectors.audit import limit_value, list_audit_logs, list_error_logs
 from apps.audit.serializers.audit import AuditLogSerializer, ErrorLogSerializer
@@ -30,7 +29,6 @@ ERROR_FILTER_KEYS = (
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     """Staff-only read-only access to audit logs."""
 
-    permission_classes = [IsAdminUser]
     http_method_names = ["get", "head", "options"]
     serializer_class = AuditLogSerializer
 
@@ -53,7 +51,6 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
 class ErrorLogViewSet(viewsets.ReadOnlyModelViewSet):
     """Staff-only read-only access to error logs."""
 
-    permission_classes = [IsAdminUser]
     http_method_names = ["get", "head", "options"]
     serializer_class = ErrorLogSerializer
 

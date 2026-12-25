@@ -1,4 +1,5 @@
 import pytest
+from django.contrib.auth.models import Permission
 from rest_framework.test import APIClient
 
 from apps.users.models import User
@@ -16,8 +17,12 @@ def _login(api_client, *, email, password=PASSWORD, device_id="device-1"):
 
 @pytest.mark.django_db
 def test_non_staff_cannot_manage_blocklist(api_client, user):
+    no_permissions = User.objects.create_user(
+        email="no-perms-security@example.com",
+        password=PASSWORD,
+    )
     client = APIClient()
-    client.force_authenticate(user)
+    client.force_authenticate(no_permissions)
     res = client.get("/api/v1/security/blocklist/")
     assert res.status_code == 403
     assert res.json()["error"] is True
@@ -31,6 +36,7 @@ def test_staff_can_list_block_and_unblock_device(api_client, user, mailoutbox):
         password=PASSWORD,
         is_staff=True,
     )
+    staff.user_permissions.set(Permission.objects.all())
     staff_client = APIClient()
     staff_client.force_authenticate(staff)
 
@@ -89,6 +95,7 @@ def test_staff_invalid_block_entry_returns_400(api_client):
         password=PASSWORD,
         is_staff=True,
     )
+    staff.user_permissions.set(Permission.objects.all())
     staff_client = APIClient()
     staff_client.force_authenticate(staff)
     res = staff_client.post(

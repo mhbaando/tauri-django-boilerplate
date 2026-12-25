@@ -19,6 +19,7 @@ load_dotenv(BASE_DIR / ".env")
 LOG_DIR = Path(os.environ.get("DJANGO_LOG_DIR", str(BASE_DIR / "logs")))
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 LOG_RETENTION_DAYS = int(os.environ.get("LOG_RETENTION_DAYS", "90"))
+PERMISSION_CACHE_TTL_SECONDS = int(os.environ.get("PERMISSION_CACHE_TTL_SECONDS", "300"))
 WS_AUTH_TIMEOUT_SECONDS = int(os.environ.get("WS_AUTH_TIMEOUT_SECONDS", "10"))
 
 
@@ -52,6 +53,7 @@ INSTALLED_APPS = [
     "apps.auth",
     "apps.security",
     "apps.audit",
+    "apps.permissions",
     "channels",
     "rest_framework",
     "rest_framework_simplejwt",
@@ -170,7 +172,7 @@ REST_FRAMEWORK = {
         "apps.auth.authentication.DeviceBoundJWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
-        "rest_framework.permissions.IsAuthenticated",
+        "apps.permissions.permissions.DjangoModelPermissionsWithView",
     ],
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",

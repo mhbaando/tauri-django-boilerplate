@@ -15,13 +15,25 @@ def api_client():
 
 
 @pytest.fixture
-def user(db):
-    return get_user_model().objects.create_user(
+def grant_all_permissions(db):
+    from django.contrib.auth.models import Permission
+
+    def _grant(user):
+        user.user_permissions.set(Permission.objects.all())
+        return user
+
+    return _grant
+
+
+@pytest.fixture
+def user(db, grant_all_permissions):
+    user = get_user_model().objects.create_user(
         email="testuser@example.com",
         password="Str0ng-Passw0rd!42",
         first_name="Test",
         last_name="User",
     )
+    return grant_all_permissions(user)
 
 
 @pytest.fixture
