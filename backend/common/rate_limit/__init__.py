@@ -1,5 +1,7 @@
+from .decorators import rate_limit
 from .middleware import ApiRateLimitMiddleware
-from .policies import RateLimitPolicy, policy_scope_for_path
+from .policies import RateLimitPolicy, get_policy
+from .scopes import scope_for_request
 from .services import RateLimitDecision, check_rate_limit
 
 __all__ = [
@@ -7,5 +9,7 @@ __all__ = [
     "RateLimitDecision",
     "RateLimitPolicy",
     "check_rate_limit",
-    "policy_scope_for_path",
+    "get_policy",
+    "rate_limit",
+    "scope_for_request",
 ]

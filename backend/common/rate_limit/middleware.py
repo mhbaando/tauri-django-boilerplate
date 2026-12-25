@@ -3,7 +3,8 @@ import logging
 from django.conf import settings
 from django.http import JsonResponse
 
-from .policies import get_policy, policy_scope_for_path
+from .policies import get_policy
+from .scopes import scope_for_request
 from .services import RateLimitDecision, check_rate_limit
 
 logger = logging.getLogger(__name__)
@@ -43,19 +44,23 @@ class ApiRateLimitMiddleware:
 
         ip = _client_ip(request)
         device_id = (request.headers.get("X-Device-Id") or "").strip()[:128]
-        endpoint_scope = policy_scope_for_path(path)
+        endpoint_scope = scope_for_request(request)
 
         checks: list[tuple[str, str]] = [("global_ip", ip)]
         if device_id:
             checks.append(("global_device", device_id))
         if endpoint_scope:
-            # Endpoint policies are keyed by client IP to resist X-Device-Id spoofing.
+            # Scoped policies are keyed by client IP to resist X-Device-Id spoofing.
             checks.append((endpoint_scope, ip))
 
         report_decision: RateLimitDecision | None = None
 
         for name, identity in checks:
-            policy = get_policy(name)
+            try:
+                policy = get_policy(name)
+            except KeyError, ValueError:
+                logger.error("Ignoring invalid rate limit scope=%s path=%s", name, path)
+                continue
             decision = check_rate_limit(policy=policy, identity=identity)
             report_decision = decision
 

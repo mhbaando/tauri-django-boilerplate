@@ -1,9 +1,11 @@
 import pytest
 from django.core.cache import cache
-from django.test import override_settings
+from django.test import RequestFactory, override_settings
 
 from apps.audit.models import AuditLog, ErrorLog
+from common.rate_limit.decorators import rate_limit
 from common.rate_limit.policies import RateLimitPolicy, parse_rate
+from common.rate_limit.scopes import scope_for_request
 from common.rate_limit.services import check_rate_limit
 
 
@@ -101,3 +103,19 @@ def test_allowed_api_response_includes_rate_limit_headers(api_client):
     assert res["X-RateLimit-Limit"] == "30"
     assert res["X-RateLimit-Remaining"] == "29"
     assert int(res["X-RateLimit-Reset"]) >= 1
+
+
+def test_rate_limit_decorator_sets_scope():
+    @rate_limit("custom_scope")
+    def sample_view(request):
+        return None
+
+    assert sample_view.rate_limit_scope == "custom_scope"
+
+
+def test_scope_for_request_resolves_view_class_attribute():
+    request = RequestFactory().get("/api/v1/auth/login/")
+    assert scope_for_request(request) == "auth_login"
+
+    request_no_scope = RequestFactory().get("/api/v1/users/")
+    assert scope_for_request(request_no_scope) is None

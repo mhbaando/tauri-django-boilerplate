@@ -30,6 +30,7 @@ class EnvelopeTokenViewMixin:
 
 
 class LoginView(APIView):
+    rate_limit_scope = "auth_login"
     permission_classes = [AllowAny]
     authentication_classes = []
 
@@ -59,6 +60,7 @@ class LoginView(APIView):
 
 
 class VerifyOTPView(APIView):
+    rate_limit_scope = "auth_otp_verify"
     permission_classes = [AllowAny]
     authentication_classes = []
 
@@ -80,10 +82,12 @@ class VerifyOTPView(APIView):
 
 
 class RefreshTokenView(EnvelopeTokenViewMixin, TokenRefreshView):
+    rate_limit_scope = "auth_refresh"
     serializer_class = DeviceBoundRefreshSerializer
 
 
 class PasswordResetRequestView(APIView):
+    rate_limit_scope = "auth_password_reset_request"
     permission_classes = [AllowAny]
     authentication_classes = []
 
@@ -98,6 +102,7 @@ class PasswordResetRequestView(APIView):
 
 
 class PasswordResetConfirmView(APIView):
+    rate_limit_scope = "auth_password_reset_confirm"
     permission_classes = [AllowAny]
     authentication_classes = []
 
@@ -113,6 +118,7 @@ class PasswordResetConfirmView(APIView):
 
 
 class SessionStatusView(APIView):
+    rate_limit_scope = "auth_session_status"
     """Public device/session probe used during splash bootstrap.
 
     Blocked devices/IPs are rejected with 403 ``Access denied.`` by BlocklistMiddleware
