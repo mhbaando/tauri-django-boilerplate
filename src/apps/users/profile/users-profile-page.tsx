@@ -174,11 +174,14 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   const { hasPermission } = useRealtime();
   const canEdit = hasPermission(PERMISSIONS.users.edit);
   const canDelete = hasPermission(PERMISSIONS.users.delete);
-  const canBlock = hasPermission(PERMISSIONS.security.manageBlocklist);
+  const canChangePassword = hasPermission(PERMISSIONS.users.changePassword);
+  const canResetPassword = hasPermission(PERMISSIONS.users.resetPassword);
+  const canBlockUser = hasPermission(PERMISSIONS.security.blockUser);
+  const canBlockDevice = hasPermission(PERMISSIONS.security.blockDevice);
   const canViewAudit = hasPermission(PERMISSIONS.audit.viewLogs);
   const canViewErrors = hasPermission(PERMISSIONS.audit.viewErrors);
-  const hasToolbarActions = canEdit || canBlock || canDelete;
-  const hasMoreActions = canEdit || canBlock;
+  const hasMoreActions = canChangePassword || canResetPassword || canBlockUser;
+  const hasToolbarActions = canEdit || canDelete || hasMoreActions;
   const visibleStatCount = 2 + Number(canViewAudit) + Number(canViewErrors);
   const statGridClass =
     visibleStatCount === 4
@@ -363,7 +366,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
 
   const handleChangePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!user || savingPassword) return;
+    if (!canChangePassword || !user || savingPassword) return;
     if (!oldPassword) {
       toastError("Check your details", "Enter the current password.");
       return;
@@ -401,7 +404,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   };
 
   const handleResetPassword = async () => {
-    if (!user || actionId) return;
+    if (!canResetPassword || !user || actionId) return;
     const confirmed = await confirm({
       title: "Reset password?",
       description: (
@@ -436,7 +439,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   };
 
   const handleToggleBlock = async () => {
-    if (!user || actionId) return;
+    if (!canBlockUser || !user || actionId) return;
     if (user.is_active) {
       const confirmed = await confirm({
         title: "Block user?",
@@ -475,7 +478,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   };
 
   const handleDelete = async () => {
-    if (!user || actionId) return;
+    if (!canDelete || !user || actionId) return;
     const confirmed = await confirm({
       title: "Delete user?",
       description: (
@@ -682,7 +685,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
                       Security
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    {canEdit && (
+                    {canChangePassword && (
                       <DropdownMenuItem
                         onSelect={() => {
                           setOldPassword("");
@@ -695,15 +698,17 @@ export function UsersProfilePage({ userId }: { userId: string }) {
                         Change password
                       </DropdownMenuItem>
                     )}
-                    {canEdit && (
+                    {canResetPassword && (
                       <DropdownMenuItem onSelect={() => void handleResetPassword()}>
                         <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
                         Reset password
                       </DropdownMenuItem>
                     )}
-                    {canBlock && (
+                    {canBlockUser && (
                       <>
-                        {canEdit && <DropdownMenuSeparator />}
+                        {(canChangePassword || canResetPassword) && (
+                          <DropdownMenuSeparator />
+                        )}
                         <DropdownMenuItem
                           variant={user.is_active ? "destructive" : "default"}
                           onSelect={() => void handleToggleBlock()}
@@ -821,7 +826,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         <ProfileSessions
           userId={user.id}
           onChanged={() => setStatsKey((current) => current + 1)}
-          canManage={canBlock && canEdit}
+          canManage={canBlockDevice && canEdit}
         />
       </section>
 

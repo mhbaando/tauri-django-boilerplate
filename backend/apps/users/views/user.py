@@ -80,12 +80,14 @@ class UserViewSet(PaginatedListMixin, viewsets.ModelViewSet):
         return success_response([], status=status.HTTP_200_OK)
 
     def get_permissions(self):
-        if self.action in {"change_password", "reset_password"}:
-            return [HasDjangoPermission("users.change_user")]
+        if self.action == "change_password":
+            return [HasDjangoPermission("users.change_user_password")]
+        if self.action == "reset_password":
+            return [HasDjangoPermission("users.reset_user_password")]
         if self.action in {"block_session", "unblock_session"}:
             return [
                 HasDjangoPermission("users.change_user"),
-                HasDjangoPermission("security.add_blockentry"),
+                HasDjangoPermission("security.block_device"),
             ]
         return super().get_permissions()
 

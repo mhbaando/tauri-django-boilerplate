@@ -1,11 +1,13 @@
 from collections import defaultdict
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 
 from apps.auth.models import Device
+from apps.permissions.permissions import HasDjangoPermission
 from apps.security.models import BlockEntry
 from apps.security.selectors.blocklist import list_block_entries
 from apps.security.serializers.blocklist import (
@@ -33,6 +35,25 @@ class BlocklistViewSet(
             search=self.request.query_params.get("search"),
             status=self.request.query_params.get("status"),
         )
+
+    def get_permissions(self):
+        if self.action == "create":
+            block_type = str(self.request.data.get("block_type", "")).strip().lower()
+            if block_type in {"user", "device", "ip"}:
+                return [HasDjangoPermission(f"security.block_{block_type}")]
+            return [HasDjangoPermission("security.add_blockentry")]
+        if self.action == "unblock":
+            entry_id = self.kwargs.get(self.lookup_url_kwarg or self.lookup_field)
+            try:
+                entry = BlockEntry.objects.filter(pk=entry_id).first()
+            except ValueError, DjangoValidationError:
+                entry = None
+            if entry is not None and entry.block_type in {"user", "device", "ip"}:
+                return [HasDjangoPermission(f"security.block_{entry.block_type}")]
+            return [HasDjangoPermission("security.add_blockentry")]
+        if self.action == "destroy":
+            return [HasDjangoPermission("security.delete_blockentry")]
+        return super().get_permissions()
 
     def get_serializer_class(self):
         if self.action == "create":

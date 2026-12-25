@@ -279,7 +279,7 @@ def test_cross_app_actions_require_all_related_permissions():
     session_manager = User.objects.create_user(
         email="session-manager@example.com", password=PASSWORD
     )
-    _grant(session_manager, "users.change_user", "security.add_blockentry")
+    _grant(session_manager, "users.change_user", "security.block_device")
     manager_client = _client_for(session_manager)
     blocked = manager_client.post(
         f"/api/v1/users/{target.id}/sessions/{device.id}/block/", format="json"
@@ -310,3 +310,68 @@ def test_cross_app_actions_require_all_related_permissions():
         format="json",
     )
     assert added.status_code == 200, added.data
+
+
+@pytest.mark.django_db
+def test_custom_permissions_gate_user_and_block_actions():
+    actor = User.objects.create_user(email="custom-actor@example.com", password=PASSWORD)
+    target = User.objects.create_user(email="custom-target@example.com", password=PASSWORD)
+
+    # Existing built-in change_user is not enough for password actions.
+    _grant(actor, "users.view_user", "users.change_user", "security.add_blockentry")
+    client = _client_for(actor)
+    change_url = f"/api/v1/users/{target.id}/change-password/"
+    payload = {
+        "old_password": PASSWORD,
+        "new_password": "N3w-Str0ng-Pass!84",
+        "confirm_password": "N3w-Str0ng-Pass!84",
+    }
+    assert client.post(change_url, payload, format="json").status_code == 403
+    assert (
+        client.post(f"/api/v1/users/{target.id}/reset-password/", format="json").status_code == 403
+    )
+
+    # Custom password permissions unlock only their own actions.
+    _grant(actor, "users.change_user_password")
+    assert client.post(change_url, payload, format="json").status_code == 200
+    assert (
+        client.post(f"/api/v1/users/{target.id}/reset-password/", format="json").status_code == 403
+    )
+    _grant(actor, "users.reset_user_password")
+    assert (
+        client.post(f"/api/v1/users/{target.id}/reset-password/", format="json").status_code == 200
+    )
+
+    # Blocklist actions require block-type-specific custom permissions.
+    block_user_payload = {"block_type": "user", "value": str(target.id)}
+    block_device_payload = {"block_type": "device", "value": "custom-perm-device"}
+    block_ip_payload = {"block_type": "ip", "value": "192.168.99.9"}
+    for payload in (block_user_payload, block_device_payload, block_ip_payload):
+        assert client.post("/api/v1/security/blocklist/", payload, format="json").status_code == 403
+
+    _grant(actor, "security.block_device")
+    device_res = client.post("/api/v1/security/blocklist/", block_device_payload, format="json")
+    assert device_res.status_code == 201, device_res.data
+    device_entry_id = device_res.json()["data"]["id"]
+    # Unblocking the device uses the same block_device permission.
+    unblock_device = client.post(
+        f"/api/v1/security/blocklist/{device_entry_id}/unblock/", format="json"
+    )
+    assert unblock_device.status_code == 200, unblock_device.data
+    # Still cannot block users or IPs without their custom permissions.
+    assert (
+        client.post("/api/v1/security/blocklist/", block_user_payload, format="json").status_code
+        == 403
+    )
+    assert (
+        client.post("/api/v1/security/blocklist/", block_ip_payload, format="json").status_code
+        == 403
+    )
+
+    _grant(actor, "security.block_user")
+    user_res = client.post("/api/v1/security/blocklist/", block_user_payload, format="json")
+    assert user_res.status_code == 201, user_res.data
+
+    _grant(actor, "security.block_ip")
+    ip_res = client.post("/api/v1/security/blocklist/", block_ip_payload, format="json")
+    assert ip_res.status_code == 201, ip_res.data

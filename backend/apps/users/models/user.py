@@ -28,6 +28,11 @@ class User(BaseModel, AbstractBaseUser, PermissionsMixin):
         verbose_name_plural = "users"
         base_manager_name = "all_objects"
         default_manager_name = "objects"
+        permissions = [
+            ("block_user", "Can block and unblock user accounts"),
+            ("change_user_password", "Can change a user's password"),
+            ("reset_user_password", "Can reset a user's password"),
+        ]
 
     def __str__(self) -> str:
         return self.email

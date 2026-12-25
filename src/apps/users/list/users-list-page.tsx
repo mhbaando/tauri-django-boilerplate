@@ -97,9 +97,11 @@ export function UsersListPage() {
   const { hasPermission } = useRealtime();
   const canCreate = hasPermission(PERMISSIONS.users.create);
   const canEdit = hasPermission(PERMISSIONS.users.edit);
-  const canBlock = hasPermission(PERMISSIONS.security.manageBlocklist);
   const canDelete = hasPermission(PERMISSIONS.users.delete);
-  const canManageSecurity = canEdit || canBlock;
+  const canChangePassword = hasPermission(PERMISSIONS.users.changePassword);
+  const canResetPassword = hasPermission(PERMISSIONS.users.resetPassword);
+  const canBlock = hasPermission(PERMISSIONS.security.blockUser);
+  const canManageSecurity = canChangePassword || canResetPassword || canBlock;
   const hasRowMenu = canManageSecurity || canDelete;
   const hasRowActions = canEdit || hasRowMenu;
 
@@ -276,7 +278,7 @@ export function UsersListPage() {
   };
 
   const handleToggleBlock = async (user: UserRecord) => {
-    if (actionId) return;
+    if (!canBlock || actionId) return;
     if (user.is_active) {
       const confirmed = await confirm({
         title: "Block user?",
@@ -314,7 +316,7 @@ export function UsersListPage() {
   };
 
   const handleDelete = async (user: UserRecord) => {
-    if (actionId) return;
+    if (!canDelete || actionId) return;
     const confirmed = await confirm({
       title: "Delete user?",
       description: (
@@ -349,6 +351,7 @@ export function UsersListPage() {
   };
 
   const openChangePassword = (user: UserRecord) => {
+    if (!canChangePassword) return;
     setPasswordUser(user);
     setOldPassword("");
     setNewPassword("");
@@ -357,7 +360,7 @@ export function UsersListPage() {
 
   const handleChangePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!passwordUser || savingPassword) return;
+    if (!canChangePassword || !passwordUser || savingPassword) return;
     if (!oldPassword) {
       toastError("Check your details", "Enter the current password.");
       return;
@@ -395,7 +398,7 @@ export function UsersListPage() {
   };
 
   const handleResetPassword = async (user: UserRecord) => {
-    if (actionId) return;
+    if (!canResetPassword || actionId) return;
     const confirmed = await confirm({
       title: "Reset password?",
       description: (
@@ -546,13 +549,13 @@ export function UsersListPage() {
                       Security
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    {canEdit && (
+                    {canChangePassword && (
                       <DropdownMenuItem onSelect={() => openChangePassword(user)}>
                         <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
                         Change password
                       </DropdownMenuItem>
                     )}
-                    {canEdit && (
+                    {canResetPassword && (
                       <DropdownMenuItem onSelect={() => void handleResetPassword(user)}>
                         <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
                         Reset password

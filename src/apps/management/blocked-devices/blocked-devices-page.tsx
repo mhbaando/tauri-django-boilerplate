@@ -58,8 +58,16 @@ export function BlockedDevicesPage() {
   usePageTitle("Blocked Devices");
   const confirm = useConfirm();
   const { hasPermission } = useRealtime();
-  const canBlock = hasPermission(PERMISSIONS.security.manageBlocklist);
+  const canBlockUser = hasPermission(PERMISSIONS.security.blockUser);
+  const canBlockDevice = hasPermission(PERMISSIONS.security.blockDevice);
+  const canBlockIp = hasPermission(PERMISSIONS.security.blockIp);
   const canDelete = hasPermission(PERMISSIONS.security.deleteBlocklist);
+  const canBlockType = (type: BlockType) =>
+    type === "user" ? canBlockUser : type === "device" ? canBlockDevice : canBlockIp;
+  const allowedBlockTypes: BlockType[] = (
+    ["device", "ip", "user"] as BlockType[]
+  ).filter(canBlockType);
+  const canBlockAny = allowedBlockTypes.length > 0;
 
   const [entries, setEntries] = useState<BlockEntry[]>([]);
   const [count, setCount] = useState(0);
@@ -114,7 +122,7 @@ export function BlockedDevicesPage() {
 
   const handleBlock = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || !canBlockType(blockType)) return;
     const trimmedValue = value.trim();
     if (!trimmedValue) {
       toastError("Value required", "Enter a device ID, IP address, or user ID.");
@@ -148,7 +156,7 @@ export function BlockedDevicesPage() {
   };
 
   const handleToggleBlock = async (entry: BlockEntry) => {
-    if (actionId) return;
+    if (!canBlockType(entry.block_type as BlockType) || actionId) return;
     setActionId(entry.id);
     try {
       if (entry.is_active) {
@@ -174,7 +182,7 @@ export function BlockedDevicesPage() {
   };
 
   const handleDelete = async (entry: BlockEntry) => {
-    if (actionId) return;
+    if (!canDelete || actionId) return;
     const confirmed = await confirm({
       title: "Delete block record?",
       description: (
@@ -338,9 +346,10 @@ export function BlockedDevicesPage() {
       cell: (entry) => {
         const busy = actionId === entry.id;
         const actionLabel = entry.is_active ? "Unblock" : "Block";
+        const canToggle = canBlockType(entry.block_type as BlockType);
         return (
           <div className="flex items-center justify-end gap-1.5">
-            {canBlock && (
+            {canToggle && (
             <Button
               type="button"
               size="icon-sm"
@@ -381,7 +390,7 @@ export function BlockedDevicesPage() {
   ];
 
   const columns = allColumns.filter((column) => {
-    if (column.id === "actions") return canBlock || canDelete;
+    if (column.id === "actions") return canBlockAny || canDelete;
     return true;
   });
 
@@ -399,7 +408,7 @@ export function BlockedDevicesPage() {
         </p>
       </div>
 
-      <Dialog open={showBlockForm} onOpenChange={setShowBlockForm}>
+      <Dialog open={showBlockForm && canBlockType(blockType)} onOpenChange={setShowBlockForm}>
         <DialogContent className="rounded-2xl border-none p-5 ring-1 ring-border sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base font-semibold">
@@ -424,9 +433,11 @@ export function BlockedDevicesPage() {
                 disabled={submitting}
                 className={`${selectClass} w-full`}
               >
-                <option value="device">Device</option>
-                <option value="ip">IP address</option>
-                <option value="user">User</option>
+                {allowedBlockTypes.map((type) => (
+                  <option key={type} value={type}>
+                    {blockTypeLabels[type]}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -551,11 +562,17 @@ export function BlockedDevicesPage() {
                 <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
                 Refresh
               </Button>
-              {canBlock && (
+              {canBlockAny && (
                 <Button
                   type="button"
                   size="sm"
-                  onClick={() => canBlock && setShowBlockForm(true)}
+                  onClick={() => {
+                    if (!canBlockAny) return;
+                    if (!canBlockType(blockType)) {
+                      setBlockType(allowedBlockTypes[0]);
+                    }
+                    setShowBlockForm(true);
+                  }}
                   className="h-9 gap-1.5 rounded-[8px]"
                 >
                   <Plus size={14} strokeWidth={1.75} aria-hidden="true" />

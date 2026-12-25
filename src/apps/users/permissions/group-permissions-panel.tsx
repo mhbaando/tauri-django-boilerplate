@@ -1,5 +1,6 @@
 import {
   Activity,
+  Ban,
   Check,
   Database,
   Eye,
@@ -109,14 +110,43 @@ function appInfo(appLabel: string): { label: string; icon: ReactNode } {
   }
 }
 
-type ActionKey = "view" | "create" | "edit" | "delete" | "other";
+type ActionKey = "view" | "create" | "edit" | "delete" | "block" | "password" | "other";
 
 function actionInfo(codename: string): {
   key: ActionKey;
   label: string;
   icon: ReactNode;
   className: string;
+  resource?: string;
 } {
+  if (codename === "block_user" || codename === "block_device" || codename === "block_ip") {
+    return {
+      key: "block",
+      label: "Block",
+      icon: <Ban size={11} strokeWidth={1.75} aria-hidden="true" />,
+      className: "border-destructive/30 bg-destructive/10 text-destructive",
+      resource:
+        codename === "block_user" ? "User" : codename === "block_device" ? "Device" : "IP address",
+    };
+  }
+  if (codename === "change_user_password") {
+    return {
+      key: "password",
+      label: "Password",
+      icon: <KeyRound size={11} strokeWidth={1.75} aria-hidden="true" />,
+      className: "border-primary/30 bg-primary/10 text-primary",
+      resource: "Change user password",
+    };
+  }
+  if (codename === "reset_user_password") {
+    return {
+      key: "password",
+      label: "Reset",
+      icon: <RotateCcw size={11} strokeWidth={1.75} aria-hidden="true" />,
+      className: "border-[#E0672F]/40 bg-[#E0672F]/10 text-foreground",
+      resource: "Reset user password",
+    };
+  }
   if (codename.startsWith("view_")) {
     return {
       key: "view",
@@ -220,7 +250,7 @@ export function GroupPermissionsPanel({
       permission.app_label,
       app.label,
       action.label,
-      resourceLabel(permission.model),
+      action.resource ?? resourceLabel(permission.model),
     ]
       .join(" ")
       .toLowerCase();
@@ -444,7 +474,7 @@ export function GroupPermissionsPanel({
                               {action.label}
                             </Badge>
                             <span className="truncate text-xs font-medium text-foreground">
-                              {resourceLabel(permission.model)}
+                              {action.resource ?? resourceLabel(permission.model)}
                             </span>
                           </div>
                           <div

@@ -42,6 +42,11 @@ class BlockEntry(BaseModel):
         ]
         base_manager_name = "all_objects"
         default_manager_name = "objects"
+        permissions = [
+            ("block_user", "Can block and unblock users"),
+            ("block_device", "Can block and unblock devices"),
+            ("block_ip", "Can block and unblock IP addresses"),
+        ]
 
     @property
     def is_effective(self) -> bool:
