@@ -340,33 +340,33 @@ export function BlockedDevicesPage() {
           <div className="flex items-center justify-end gap-1.5">
             <Button
               type="button"
-              size="sm"
+              size="icon-sm"
               variant="outline"
               disabled={Boolean(actionId)}
               onClick={() => void handleToggleBlock(entry)}
               aria-label={`${actionLabel} ${entry.value}`}
-              className="h-8 gap-1.5 rounded-[8px] px-2.5 text-xs"
+              title={`${actionLabel} ${entry.value}`}
+              className="size-8 rounded-[8px]"
             >
               {busy ? (
-                <LoaderCircle size={13} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+                <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
               ) : entry.is_active ? (
-                <Unlock size={13} strokeWidth={1.75} aria-hidden="true" />
+                <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
               ) : (
-                <Ban size={13} strokeWidth={1.75} aria-hidden="true" />
+                <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
               )}
-              {actionLabel}
             </Button>
             <Button
               type="button"
-              size="sm"
+              size="icon-sm"
               variant="destructive"
               disabled={Boolean(actionId)}
               onClick={() => void handleDelete(entry)}
               aria-label={`Delete ${entry.value}`}
-              className="h-8 gap-1.5 rounded-[8px] px-2.5 text-xs"
+              title={`Delete ${entry.value}`}
+              className="size-8 rounded-[8px]"
             >
-              <Trash2 size={13} strokeWidth={1.75} aria-hidden="true" />
-              Delete
+              <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
             </Button>
           </div>
         );
