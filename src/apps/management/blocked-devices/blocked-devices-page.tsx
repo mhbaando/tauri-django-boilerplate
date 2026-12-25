@@ -3,7 +3,6 @@ import {
   LoaderCircle,
   Plus,
   RefreshCw,
-  ShieldOff,
   Trash2,
   Unlock,
 } from "lucide-react";
@@ -11,6 +10,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { useConfirm } from "@/components/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,6 +60,7 @@ const selectClass =
 
 export function BlockedDevicesPage() {
   usePageTitle("Blocked Devices");
+  const confirm = useConfirm();
 
   const [entries, setEntries] = useState<BlockEntry[]>([]);
   const [count, setCount] = useState(0);
@@ -76,7 +77,6 @@ export function BlockedDevicesPage() {
   const [reason, setReason] = useState("manual");
   const [submitting, setSubmitting] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<BlockEntry | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -148,20 +148,25 @@ export function BlockedDevicesPage() {
     }
   };
 
-  const handleUnblock = async (entry: BlockEntry) => {
+  const handleToggleBlock = async (entry: BlockEntry) => {
     if (actionId) return;
     setActionId(entry.id);
     try {
-      await unblockEntry(entry.id);
-      toastSuccess("Entry unblocked", "Access has been restored for this entry.");
-      if (entries.length === 1 && page > 1) {
-        setPage((current) => current - 1);
+      if (entry.is_active) {
+        await unblockEntry(entry.id);
+        toastSuccess("Entry unblocked", "Access has been restored for this entry.");
       } else {
-        reload();
+        await blockEntry({
+          block_type: entry.block_type as BlockType,
+          value: entry.value,
+          reason: entry.reason || "manual",
+        });
+        toastSuccess("Entry blocked", "This entry is blocked from the workspace again.");
       }
+      reload();
     } catch (error) {
       toastError(
-        "Could not unblock entry",
+        entry.is_active ? "Could not unblock entry" : "Could not block entry",
         error instanceof ApiError ? error.message : "Please try again.",
       );
     } finally {
@@ -169,14 +174,26 @@ export function BlockedDevicesPage() {
     }
   };
 
-  const handleDeleteConfirm = async () => {
-    if (!pendingDelete || actionId) return;
-    const entry = pendingDelete;
+  const handleDelete = async (entry: BlockEntry) => {
+    if (actionId) return;
+    const confirmed = await confirm({
+      title: "Delete block record?",
+      description: (
+        <>
+          Delete the block record for{" "}
+          <span className="font-mono text-xs break-all text-foreground">{entry.value}</span>?
+          This removes it from the blocklist; audit logs remain.
+        </>
+      ),
+      confirmLabel: "Delete record",
+      destructive: true,
+    });
+    if (!confirmed) return;
+
     setActionId(entry.id);
     try {
       await deleteBlockEntry(entry.id);
-      toastSuccess("Block record deleted", "The entry was removed from the active blocklist.");
-      setPendingDelete(null);
+      toastSuccess("Block record deleted", "The entry was removed from the blocklist.");
       if (entries.length === 1 && page > 1) {
         setPage((current) => current - 1);
       } else {
@@ -244,32 +261,33 @@ export function BlockedDevicesPage() {
       className: "text-right",
       cell: (entry) => {
         const busy = actionId === entry.id;
+        const actionLabel = entry.is_active ? "Unblock" : "Block";
         return (
           <div className="flex items-center justify-end gap-1.5">
-            {entry.is_active && (
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={Boolean(actionId)}
-                onClick={() => void handleUnblock(entry)}
-                aria-label={`Unblock ${entry.value}`}
-                className="rounded-[8px]"
-              >
-                {busy ? (
-                  <LoaderCircle size={13} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <Unlock size={13} strokeWidth={1.75} aria-hidden="true" />
-                )}
-                Unblock
-              </Button>
-            )}
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={Boolean(actionId)}
+              onClick={() => void handleToggleBlock(entry)}
+              aria-label={`${actionLabel} ${entry.value}`}
+              className="rounded-[8px]"
+            >
+              {busy ? (
+                <LoaderCircle size={13} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+              ) : entry.is_active ? (
+                <Unlock size={13} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Ban size={13} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              {actionLabel}
+            </Button>
             <Button
               type="button"
               size="xs"
               variant="destructive"
               disabled={Boolean(actionId)}
-              onClick={() => setPendingDelete(entry)}
+              onClick={() => void handleDelete(entry)}
               aria-label={`Delete ${entry.value}`}
               className="rounded-[8px]"
             >
@@ -295,49 +313,6 @@ export function BlockedDevicesPage() {
           Devices, users, and IP addresses blocked from accessing the workspace.
         </p>
       </div>
-
-      {pendingDelete && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <ShieldOff
-              size={17}
-              strokeWidth={1.75}
-              className="mt-0.5 shrink-0 text-destructive"
-              aria-hidden="true"
-            />
-            <p className="text-foreground">
-              Delete the block record for{" "}
-              <span className="font-mono text-xs break-all">{pendingDelete.value}</span>? This
-              removes it from the blocklist; audit logs remain.
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setPendingDelete(null)}
-              disabled={actionId === pendingDelete.id}
-              className="h-8 rounded-[8px]"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              onClick={() => void handleDeleteConfirm()}
-              disabled={actionId === pendingDelete.id}
-              className="h-8 rounded-[8px]"
-            >
-              {actionId === pendingDelete.id ? (
-                <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-              ) : null}
-              Confirm delete
-            </Button>
-          </div>
-        </div>
-      )}
 
       <Dialog open={showBlockForm} onOpenChange={setShowBlockForm}>
         <DialogContent className="rounded-2xl border-none p-5 ring-1 ring-border sm:max-w-lg">
