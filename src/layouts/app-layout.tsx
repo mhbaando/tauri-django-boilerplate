@@ -1,3 +1,4 @@
+import { PERMISSIONS } from "@/lib/permissions";
 import {
   Ban,
   Bug,
@@ -53,7 +54,14 @@ function NavLink({ to, label, icon, active, nested = false }: NavLinkProps) {
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const { status: realtimeStatus } = useRealtime();
+  const { status: realtimeStatus, hasPermission } = useRealtime();
+  const canViewUsers = hasPermission(PERMISSIONS.users.view);
+  const canViewPermissions = hasPermission(PERMISSIONS.permissions.viewGroup);
+  const showUsersGroup = canViewUsers || canViewPermissions;
+  const canViewBlocked = hasPermission(PERMISSIONS.security.viewBlocklist);
+  const canViewAuditLogs = hasPermission(PERMISSIONS.audit.viewLogs);
+  const canViewErrorLogs = hasPermission(PERMISSIONS.audit.viewErrors);
+  const showManagementGroup = canViewBlocked || canViewAuditLogs || canViewErrorLogs;
   const [usersOpen, setUsersOpen] = useState(true);
   const [managementOpen, setManagementOpen] = useState(true);
 
@@ -93,6 +101,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 active={isActive("/")}
               />
 
+              {showUsersGroup && (
               <div>
                 <button
                   type="button"
@@ -119,6 +128,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 </button>
                 {usersOpen && (
                   <div className="mt-0.5 space-y-0.5">
+                    {canViewUsers && (
                     <NavLink
                       to="/users/list"
                       label="List"
@@ -126,6 +136,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       active={isActive("/users/list")}
                       nested
                     />
+                    )}
+                    {canViewPermissions && (
                     <NavLink
                       to="/users/permissions"
                       label="Permissions"
@@ -133,10 +145,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       active={isActive("/users/permissions")}
                       nested
                     />
+                    )}
                   </div>
                 )}
               </div>
+              )}
 
+              {showManagementGroup && (
               <div>
                 <button
                   type="button"
@@ -163,6 +178,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 </button>
                 {managementOpen && (
                   <div className="mt-0.5 space-y-0.5">
+                    {canViewBlocked && (
                     <NavLink
                       to="/management/blocked-devices"
                       label="Blocked Devices"
@@ -170,6 +186,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       active={isActive("/management/blocked-devices")}
                       nested
                     />
+                    )}
+                    {canViewAuditLogs && (
                     <NavLink
                       to="/management/audit-logs"
                       label="Audit Logs"
@@ -177,6 +195,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       active={isActive("/management/audit-logs")}
                       nested
                     />
+                    )}
+                    {canViewErrorLogs && (
                     <NavLink
                       to="/management/error-logs"
                       label="Error Logs"
@@ -184,9 +204,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       active={isActive("/management/error-logs")}
                       nested
                     />
+                    )}
                   </div>
                 )}
               </div>
+              )}
             </div>
           </div>
         </nav>

@@ -1,0 +1,228 @@
+import pytest
+from django.contrib.auth.models import Group
+from rest_framework.test import APIClient
+
+from apps.auth.models import Device
+from apps.security.models import BlockEntry
+from apps.users.models import User
+
+PASSWORD = "Str0ng-Passw0rd!42"
+
+
+def _client_for(user):
+    client = APIClient()
+    client.force_authenticate(user)
+    return client
+
+
+def _grant(user, *names):
+    from django.contrib.auth.models import Permission
+
+    for name in names:
+        app_label, codename = name.split(".", 1)
+        permission = Permission.objects.get(
+            content_type__app_label=app_label,
+            codename=codename,
+        )
+        user.user_permissions.add(permission)
+
+
+@pytest.mark.django_db
+def test_no_permission_user_is_rejected_by_every_gated_api():
+    owner = User.objects.create_user(email="owner@example.com", password=PASSWORD)
+    no_perms = User.objects.create_user(email="no-perms@example.com", password=PASSWORD)
+    client = _client_for(no_perms)
+    group = Group.objects.create(name="Protected Group")
+    device = Device.objects.create(user=owner, device_id="matrix-device")
+    entry = BlockEntry.objects.create(
+        block_type=BlockEntry.BlockType.DEVICE,
+        value="matrix-blocked-device",
+        user=owner,
+    )
+    requests = [
+        ("get", "/api/v1/users/", None),
+        ("get", f"/api/v1/users/{owner.id}/", None),
+        ("post", "/api/v1/users/", {"email": "new@example.com", "password": PASSWORD}),
+        ("patch", f"/api/v1/users/{owner.id}/", {"first_name": "Nope"}),
+        ("delete", f"/api/v1/users/{owner.id}/", None),
+        (
+            "post",
+            f"/api/v1/users/{owner.id}/change-password/",
+            {
+                "old_password": PASSWORD,
+                "new_password": "N3w-Str0ng-Pass!84",
+                "confirm_password": "N3w-Str0ng-Pass!84",
+            },
+        ),
+        ("post", f"/api/v1/users/{owner.id}/reset-password/", {}),
+        ("get", f"/api/v1/users/{owner.id}/sessions/", None),
+        ("post", f"/api/v1/users/{owner.id}/sessions/{device.id}/block/", {}),
+        ("post", f"/api/v1/users/{owner.id}/sessions/{device.id}/unblock/", {}),
+        ("get", "/api/v1/security/blocklist/", None),
+        (
+            "post",
+            "/api/v1/security/blocklist/",
+            {"block_type": "ip", "value": "192.168.1.55"},
+        ),
+        ("post", f"/api/v1/security/blocklist/{entry.id}/unblock/", {}),
+        ("delete", f"/api/v1/security/blocklist/{entry.id}/", None),
+        ("get", "/api/v1/audit/logs/", None),
+        ("get", "/api/v1/audit/errors/", None),
+        ("get", "/api/v1/permissions/catalog/", None),
+        ("get", "/api/v1/permissions/groups/", None),
+        ("post", "/api/v1/permissions/groups/", {"name": "New Group"}),
+        ("get", f"/api/v1/permissions/groups/{group.id}/", None),
+        ("patch", f"/api/v1/permissions/groups/{group.id}/", {"name": "Renamed"}),
+        ("delete", f"/api/v1/permissions/groups/{group.id}/", None),
+        (
+            "put",
+            f"/api/v1/permissions/groups/{group.id}/permissions/",
+            {"permissions": []},
+        ),
+        ("get", f"/api/v1/permissions/groups/{group.id}/members/", None),
+        (
+            "post",
+            f"/api/v1/permissions/groups/{group.id}/users/",
+            {"user_id": str(owner.id)},
+        ),
+        (
+            "delete",
+            f"/api/v1/permissions/groups/{group.id}/users/{owner.id}/",
+            None,
+        ),
+    ]
+    for method, path, payload in requests:
+        if payload is None:
+            res = getattr(client, method)(path)
+        else:
+            res = getattr(client, method)(path, payload, format="json")
+        assert res.status_code == 403, (method, path, res.status_code, res.data)
+        assert res.json()["error"] is True
+        assert res.json()["data"] == []
+
+    # Own permissions snapshot remains available to any authenticated user.
+    me = client.get("/api/v1/permissions/me/")
+    assert me.status_code == 200
+    assert me.json()["data"]["permissions"] == []
+
+
+@pytest.mark.django_db
+def test_action_specific_permissions_are_enforced():
+    viewer = User.objects.create_user(email="user-viewer@example.com", password=PASSWORD)
+    _grant(viewer, "users.view_user")
+    viewer_client = _client_for(viewer)
+
+    target = User.objects.create_user(email="target@example.com", password=PASSWORD)
+    device = Device.objects.create(user=target, device_id="viewer-device")
+
+    assert viewer_client.get("/api/v1/users/").status_code == 200
+    assert viewer_client.get(f"/api/v1/users/{target.id}/").status_code == 200
+    assert viewer_client.get(f"/api/v1/users/{target.id}/sessions/").status_code == 200
+    assert (
+        viewer_client.post(
+            "/api/v1/users/",
+            {"email": "new@example.com", "password": PASSWORD},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert (
+        viewer_client.patch(
+            f"/api/v1/users/{target.id}/",
+            {"first_name": "X"},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert viewer_client.delete(f"/api/v1/users/{target.id}/").status_code == 403
+    assert (
+        viewer_client.post(
+            f"/api/v1/users/{target.id}/change-password/",
+            {
+                "old_password": PASSWORD,
+                "new_password": "N3w-Str0ng-Pass!84",
+                "confirm_password": "N3w-Str0ng-Pass!84",
+            },
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert (
+        viewer_client.post(f"/api/v1/users/{target.id}/reset-password/", format="json").status_code
+        == 403
+    )
+    assert (
+        viewer_client.post(
+            f"/api/v1/users/{target.id}/sessions/{device.id}/block/", format="json"
+        ).status_code
+        == 403
+    )
+    assert viewer_client.get("/api/v1/audit/logs/").status_code == 403
+    assert viewer_client.get("/api/v1/audit/errors/").status_code == 403
+    assert viewer_client.get("/api/v1/permissions/groups/").status_code == 403
+
+    auditor = User.objects.create_user(email="auditor@example.com", password=PASSWORD)
+    _grant(auditor, "audit.view_auditlog")
+    auditor_client = _client_for(auditor)
+    assert auditor_client.get("/api/v1/audit/logs/").status_code == 200
+    assert auditor_client.get("/api/v1/audit/errors/").status_code == 403
+
+    security_viewer = User.objects.create_user(
+        email="security-viewer@example.com", password=PASSWORD
+    )
+    _grant(security_viewer, "security.view_blockentry")
+    security_client = _client_for(security_viewer)
+    assert security_client.get("/api/v1/security/blocklist/").status_code == 200
+    assert (
+        security_client.post(
+            "/api/v1/security/blocklist/",
+            {"block_type": "ip", "value": "192.168.1.99"},
+            format="json",
+        ).status_code
+        == 403
+    )
+
+    group_viewer = User.objects.create_user(email="group-viewer@example.com", password=PASSWORD)
+    _grant(group_viewer, "auth.view_group", "auth.view_permission")
+    group_client = _client_for(group_viewer)
+    group = Group.objects.create(name="Matrix View Group")
+    assert group_client.get("/api/v1/permissions/groups/").status_code == 200
+    assert group_client.get("/api/v1/permissions/catalog/").status_code == 200
+    assert group_client.get(f"/api/v1/permissions/groups/{group.id}/members/").status_code == 200
+    assert (
+        group_client.patch(
+            f"/api/v1/permissions/groups/{group.id}/",
+            {"name": "Nope"},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert (
+        group_client.put(
+            f"/api/v1/permissions/groups/{group.id}/permissions/",
+            {"permissions": []},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert (
+        group_client.post(
+            f"/api/v1/permissions/groups/{group.id}/users/",
+            {"user_id": str(target.id)},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert (
+        group_client.delete(f"/api/v1/permissions/groups/{group.id}/users/{target.id}/").status_code
+        == 403
+    )
+    assert (
+        group_client.post(
+            "/api/v1/permissions/groups/",
+            {"name": "Other"},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert group_client.delete(f"/api/v1/permissions/groups/{group.id}/").status_code == 403

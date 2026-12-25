@@ -21,7 +21,11 @@ type RealtimeContextValue = {
   permissions: string[];
   groups: string[];
   version: number | null;
+  permissionsLoaded: boolean;
   refreshPermissions: () => Promise<void>;
+  hasPermission: (permission: string) => boolean;
+  hasAnyPermission: (required: string[]) => boolean;
+  hasAllPermissions: (required: string[]) => boolean;
 };
 
 const RealtimeContext = createContext<RealtimeContextValue | null>(null);
@@ -34,19 +38,46 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [groups, setGroups] = useState<string[]>([]);
   const [version, setVersion] = useState<number | null>(null);
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
 
   const refreshPermissions = useCallback(async () => {
-    if (!isTauriRuntime() || !hasSession()) return;
+    if (!hasSession()) {
+      setPermissions([]);
+      setGroups([]);
+      setVersion(null);
+      setPermissionsLoaded(true);
+      return;
+    }
+    if (!isTauriRuntime()) {
+      setPermissionsLoaded(true);
+      return;
+    }
     try {
       const snapshot = await fetchPermissionsSnapshot();
-      if (!snapshot) return;
-      setPermissions(snapshot.permissions);
-      setGroups(snapshot.groups ?? []);
-      setVersion(snapshot.version);
+      if (snapshot) {
+        setPermissions(snapshot.permissions);
+        setGroups(snapshot.groups ?? []);
+        setVersion(snapshot.version);
+      }
     } catch {
       // Auth failures are handled by the command/session flow; keep last snapshot.
+    } finally {
+      setPermissionsLoaded(true);
     }
   }, []);
+
+  const hasPermission = useCallback(
+    (permission: string) => permissions.includes(permission),
+    [permissions],
+  );
+  const hasAnyPermission = useCallback(
+    (required: string[]) => required.some((permission) => permissions.includes(permission)),
+    [permissions],
+  );
+  const hasAllPermissions = useCallback(
+    (required: string[]) => required.every((permission) => permissions.includes(permission)),
+    [permissions],
+  );
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -84,6 +115,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           setPermissions([]);
           setGroups([]);
           setVersion(null);
+          setPermissionsLoaded(true);
         }
       });
 
@@ -96,8 +128,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
       unlisteners = [unlistenBlocked, unlistenPermissions, unlistenStatus];
       if (hasSession()) {
-        await startRealtime();
         void refreshPermissions();
+        await startRealtime();
       }
     };
 
@@ -111,7 +143,17 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
   return (
     <RealtimeContext.Provider
-      value={{ status, permissions, groups, version, refreshPermissions }}
+      value={{
+        status,
+        permissions,
+        groups,
+        version,
+        permissionsLoaded,
+        refreshPermissions,
+        hasPermission,
+        hasAnyPermission,
+        hasAllPermissions,
+      }}
     >
       {children}
     </RealtimeContext.Provider>

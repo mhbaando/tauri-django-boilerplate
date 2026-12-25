@@ -1,3 +1,4 @@
+import { PERMISSIONS } from "@/lib/permissions";
 import {
   Ban,
   LoaderCircle,
@@ -12,6 +13,7 @@ import type { FormEvent } from "react";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { DateTimeCell } from "@/components/date-time-cell";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useRealtime } from "@/apps/realtime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,6 +57,9 @@ const selectClass =
 export function BlockedDevicesPage() {
   usePageTitle("Blocked Devices");
   const confirm = useConfirm();
+  const { hasPermission } = useRealtime();
+  const canBlock = hasPermission(PERMISSIONS.security.manageBlocklist);
+  const canDelete = hasPermission(PERMISSIONS.security.deleteBlocklist);
 
   const [entries, setEntries] = useState<BlockEntry[]>([]);
   const [count, setCount] = useState(0);
@@ -203,7 +208,7 @@ export function BlockedDevicesPage() {
     }
   };
 
-  const columns: DataTableColumn<BlockEntry>[] = [
+  const allColumns: DataTableColumn<BlockEntry>[] = [
     {
       id: "block_type",
       header: "Type",
@@ -335,6 +340,7 @@ export function BlockedDevicesPage() {
         const actionLabel = entry.is_active ? "Unblock" : "Block";
         return (
           <div className="flex items-center justify-end gap-1.5">
+            {canBlock && (
             <Button
               type="button"
               size="icon-sm"
@@ -353,6 +359,8 @@ export function BlockedDevicesPage() {
                 <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
               )}
             </Button>
+            )}
+            {canDelete && (
             <Button
               type="button"
               size="icon-sm"
@@ -365,11 +373,17 @@ export function BlockedDevicesPage() {
             >
               <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
             </Button>
+            )}
           </div>
         );
       },
     },
   ];
+
+  const columns = allColumns.filter((column) => {
+    if (column.id === "actions") return canBlock || canDelete;
+    return true;
+  });
 
   return (
     <div className="space-y-4">
@@ -537,15 +551,17 @@ export function BlockedDevicesPage() {
                 <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
                 Refresh
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => setShowBlockForm(true)}
-                className="h-9 gap-1.5 rounded-[8px]"
-              >
-                <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
-                Block entry
-              </Button>
+              {canBlock && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => canBlock && setShowBlockForm(true)}
+                  className="h-9 gap-1.5 rounded-[8px]"
+                >
+                  <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Block entry
+                </Button>
+              )}
             </div>
           </>
         }

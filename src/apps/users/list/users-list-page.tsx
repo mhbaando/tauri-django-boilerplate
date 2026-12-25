@@ -1,3 +1,4 @@
+import { PERMISSIONS } from "@/lib/permissions";
 import {
   Ban,
   KeyRound,
@@ -15,6 +16,8 @@ import {
   UserPlus,
 } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
+
+import { useRealtime } from "@/apps/realtime";
 import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 
@@ -91,6 +94,14 @@ export function UsersListPage() {
   usePageTitle("Users");
   const confirm = useConfirm();
   const navigate = useNavigate();
+  const { hasPermission } = useRealtime();
+  const canCreate = hasPermission(PERMISSIONS.users.create);
+  const canEdit = hasPermission(PERMISSIONS.users.edit);
+  const canBlock = hasPermission(PERMISSIONS.security.manageBlocklist);
+  const canDelete = hasPermission(PERMISSIONS.users.delete);
+  const canManageSecurity = canEdit || canBlock;
+  const hasRowMenu = canManageSecurity || canDelete;
+  const hasRowActions = canEdit || hasRowMenu;
 
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [count, setCount] = useState(0);
@@ -165,11 +176,13 @@ export function UsersListPage() {
   };
 
   const openCreateForm = () => {
+    if (!canCreate) return;
     resetForm();
     setFormOpen(true);
   };
 
   const openEditForm = (user: UserRecord) => {
+    if (!canEdit) return;
     setEditingUser(user);
     setEmail(user.email);
     setPassword("");
@@ -416,7 +429,7 @@ export function UsersListPage() {
     }
   };
 
-  const columns: DataTableColumn<UserRecord>[] = [
+  const baseColumns: DataTableColumn<UserRecord>[] = [
     {
       id: "user",
       header: "User",
@@ -477,19 +490,22 @@ export function UsersListPage() {
       headerClassName: "w-[96px]",
       cell: (user) => <DateTimeCell value={user.created_at} />,
     },
-    {
-      id: "actions",
-      header: "Actions",
-      headerClassName: "w-[96px] text-right",
-      className: "w-[96px] text-right",
-      cell: (user) => {
-        const busy = actionId === user.id;
-        return (
-          <div
-            className="flex items-center justify-end gap-1"
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
-          >
+  ];
+
+  const actionsColumn: DataTableColumn<UserRecord> = {
+    id: "actions",
+    header: "Actions",
+    headerClassName: "w-[96px] text-right",
+    className: "w-[96px] text-right",
+    cell: (user) => {
+      const busy = actionId === user.id;
+      return (
+        <div
+          className="flex items-center justify-end gap-1"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          {canEdit && (
             <Button
               type="button"
               size="icon-sm"
@@ -502,6 +518,8 @@ export function UsersListPage() {
             >
               <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
             </Button>
+          )}
+          {hasRowMenu && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -521,45 +539,61 @@ export function UsersListPage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52 rounded-xl">
-                <DropdownMenuLabel className="flex items-center gap-1.5">
-                  <Shield size={12} strokeWidth={1.75} aria-hidden="true" />
-                  Security
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => openChangePassword(user)}>
-                  <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
-                  Change password
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void handleResetPassword(user)}>
-                  <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
-                  Reset password
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  variant={user.is_active ? "destructive" : "default"}
-                  onSelect={() => void handleToggleBlock(user)}
-                >
-                  {user.is_active ? (
-                    <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
-                  ) : (
-                    <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
-                  )}
-                  {user.is_active ? "Block user" : "Unblock user"}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => void handleDelete(user)}
-                >
-                  <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-                  Delete
-                </DropdownMenuItem>
+                {canManageSecurity && (
+                  <>
+                    <DropdownMenuLabel className="flex items-center gap-1.5">
+                      <Shield size={12} strokeWidth={1.75} aria-hidden="true" />
+                      Security
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {canEdit && (
+                      <DropdownMenuItem onSelect={() => openChangePassword(user)}>
+                        <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
+                        Change password
+                      </DropdownMenuItem>
+                    )}
+                    {canEdit && (
+                      <DropdownMenuItem onSelect={() => void handleResetPassword(user)}>
+                        <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                        Reset password
+                      </DropdownMenuItem>
+                    )}
+                    {canBlock && (
+                      <DropdownMenuItem
+                        variant={user.is_active ? "destructive" : "default"}
+                        onSelect={() => void handleToggleBlock(user)}
+                      >
+                        {user.is_active ? (
+                          <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
+                        ) : (
+                          <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
+                        )}
+                        {user.is_active ? "Block user" : "Unblock user"}
+                      </DropdownMenuItem>
+                    )}
+                    {canDelete && <DropdownMenuSeparator />}
+                  </>
+                )}
+                {canDelete && (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => void handleDelete(user)}
+                  >
+                    <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                    Delete
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
-          </div>
-        );
-      },
+          )}
+        </div>
+      );
     },
-  ];
+  };
+
+  const columns: DataTableColumn<UserRecord>[] = hasRowActions
+    ? [...baseColumns, actionsColumn]
+    : baseColumns;
 
   return (
     <div className="space-y-4">
@@ -627,15 +661,17 @@ export function UsersListPage() {
                 <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
                 Refresh
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={openCreateForm}
-                className="h-9 gap-1.5 rounded-[8px]"
-              >
-                <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
-                Add user
-              </Button>
+              {canCreate && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={openCreateForm}
+                  className="h-9 gap-1.5 rounded-[8px]"
+                >
+                  <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Add user
+                </Button>
+              )}
             </div>
           </>
         }

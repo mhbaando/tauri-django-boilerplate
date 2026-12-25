@@ -1,3 +1,4 @@
+import { PERMISSIONS } from "@/lib/permissions";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -24,6 +25,7 @@ import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 
 import { useConfirm } from "@/components/confirm-dialog";
+import { useRealtime } from "@/apps/realtime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -169,6 +171,21 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   usePageTitle("User profile");
   const navigate = useNavigate();
   const confirm = useConfirm();
+  const { hasPermission } = useRealtime();
+  const canEdit = hasPermission(PERMISSIONS.users.edit);
+  const canDelete = hasPermission(PERMISSIONS.users.delete);
+  const canBlock = hasPermission(PERMISSIONS.security.manageBlocklist);
+  const canViewAudit = hasPermission(PERMISSIONS.audit.viewLogs);
+  const canViewErrors = hasPermission(PERMISSIONS.audit.viewErrors);
+  const hasToolbarActions = canEdit || canBlock || canDelete;
+  const hasMoreActions = canEdit || canBlock;
+  const visibleStatCount = 2 + Number(canViewAudit) + Number(canViewErrors);
+  const statGridClass =
+    visibleStatCount === 4
+      ? "xl:grid-cols-4"
+      : visibleStatCount === 3
+        ? "xl:grid-cols-3"
+        : "xl:grid-cols-2";
 
   const [user, setUser] = useState<UserRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -227,26 +244,34 @@ export function UsersProfilePage({ userId }: { userId: string }) {
     const loadStats = async () => {
       const [sessionsResult, auditResult, errorsResult] = await Promise.allSettled([
         fetchUserSessions({ id: userId, page: 1, page_size: 100 }),
-        fetchAuditLogs({ page: 1, page_size: 1, user_id: userId }),
-        fetchErrorLogs({ page: 1, page_size: 1, user_id: userId }),
+        canViewAudit
+          ? fetchAuditLogs({ page: 1, page_size: 1, user_id: userId })
+          : Promise.resolve(null),
+        canViewErrors
+          ? fetchErrorLogs({ page: 1, page_size: 1, user_id: userId })
+          : Promise.resolve(null),
       ]);
       if (!active) return;
       const sessions =
         sessionsResult.status === "fulfilled" ? sessionsResult.value.results : [];
       const totalSessions =
         sessionsResult.status === "fulfilled" ? sessionsResult.value.count : 0;
+      const auditValue =
+        auditResult.status === "fulfilled" ? auditResult.value : null;
+      const errorValue =
+        errorsResult.status === "fulfilled" ? errorsResult.value : null;
       setStats({
         activeSessions: sessions.filter((session) => session.is_active).length,
         totalSessions,
-        auditCount: auditResult.status === "fulfilled" ? auditResult.value.count : 0,
-        errorCount: errorsResult.status === "fulfilled" ? errorsResult.value.count : 0,
+        auditCount: canViewAudit && auditValue ? auditValue.count : 0,
+        errorCount: canViewErrors && errorValue ? errorValue.count : 0,
       });
     };
     void loadStats();
     return () => {
       active = false;
     };
-  }, [userId, statsKey]);
+  }, [userId, statsKey, canViewAudit, canViewErrors]);
 
   const reloadUser = async () => {
     try {
@@ -266,7 +291,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   };
 
   const openEdit = () => {
-    if (!user) return;
+    if (!user || !canEdit) return;
     setEmail(user.email);
     setFirstName(user.first_name ?? "");
     setLastName(user.last_name ?? "");
@@ -583,108 +608,124 @@ export function UsersProfilePage({ userId }: { userId: string }) {
             </div>
           </div>
 
-          <div
-            role="toolbar"
-            aria-label="User actions"
-            className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4"
-          >
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={openEdit}
-              className="h-9 gap-1.5 rounded-[8px] text-xs"
+          {hasToolbarActions && (
+            <div
+              role="toolbar"
+              aria-label="User actions"
+              className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4"
             >
-              <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
-              Edit
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              onClick={() => void handleDelete()}
-              disabled={Boolean(actionId)}
-              className="h-9 gap-1.5 rounded-[8px] text-xs"
-            >
-              {actionId === "delete" ? (
-                <LoaderCircle
-                  size={14}
-                  strokeWidth={1.75}
-                  className="animate-spin"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+              {canEdit && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={openEdit}
+                  className="h-9 gap-1.5 rounded-[8px] text-xs"
+                >
+                  <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Edit
+                </Button>
               )}
-              Delete
-            </Button>
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={Boolean(actionId)}
-                    aria-label="More user actions"
-                    className="h-9 gap-1.5 rounded-[8px] text-xs"
-                  >
-                    {actionId === "reset" || actionId === "block" ? (
-                      <LoaderCircle
-                        size={14}
-                        strokeWidth={1.75}
-                        className="animate-spin"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <MoreHorizontal
-                        size={15}
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
+              {canDelete && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => void handleDelete()}
+                  disabled={Boolean(actionId)}
+                  className="h-9 gap-1.5 rounded-[8px] text-xs"
+                >
+                  {actionId === "delete" ? (
+                    <LoaderCircle
+                      size={14}
+                      strokeWidth={1.75}
+                      className="animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  Delete
+                </Button>
+              )}
+              {hasMoreActions && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={Boolean(actionId)}
+                      aria-label="More user actions"
+                      className="h-9 gap-1.5 rounded-[8px] text-xs"
+                    >
+                      {actionId === "reset" || actionId === "block" ? (
+                        <LoaderCircle
+                          size={14}
+                          strokeWidth={1.75}
+                          className="animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <MoreHorizontal
+                          size={15}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      )}
+                      More
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-52 rounded-xl">
+                    <DropdownMenuLabel className="flex items-center gap-1.5">
+                      <Shield size={12} strokeWidth={1.75} aria-hidden="true" />
+                      Security
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {canEdit && (
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          setOldPassword("");
+                          setNewPassword("");
+                          setConfirmPassword("");
+                          setPasswordOpen(true);
+                        }}
+                      >
+                        <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
+                        Change password
+                      </DropdownMenuItem>
                     )}
-                    More
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52 rounded-xl">
-                  <DropdownMenuLabel className="flex items-center gap-1.5">
-                    <Shield size={12} strokeWidth={1.75} aria-hidden="true" />
-                    Security
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      setOldPassword("");
-                      setNewPassword("");
-                      setConfirmPassword("");
-                      setPasswordOpen(true);
-                    }}
-                  >
-                    <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Change password
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => void handleResetPassword()}>
-                    <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Reset password
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant={user.is_active ? "destructive" : "default"}
-                    onSelect={() => void handleToggleBlock()}
-                  >
-                    {user.is_active ? (
-                      <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
-                    ) : (
-                      <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
+                    {canEdit && (
+                      <DropdownMenuItem onSelect={() => void handleResetPassword()}>
+                        <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                        Reset password
+                      </DropdownMenuItem>
                     )}
-                    {user.is_active ? "Block user" : "Unblock user"}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-          </div>
+                    {canBlock && (
+                      <>
+                        {canEdit && <DropdownMenuSeparator />}
+                        <DropdownMenuItem
+                          variant={user.is_active ? "destructive" : "default"}
+                          onSelect={() => void handleToggleBlock()}
+                        >
+                          {user.is_active ? (
+                            <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
+                          ) : (
+                            <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
+                          )}
+                          {user.is_active ? "Block user" : "Unblock user"}
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className={cn("grid gap-3 sm:grid-cols-2", statGridClass)}>
         <StatCard
           label="Active sessions"
           value={stats.activeSessions}
@@ -697,19 +738,23 @@ export function UsersProfilePage({ userId }: { userId: string }) {
           hint="Current, active, and previous"
           icon={<Laptop size={17} strokeWidth={1.75} aria-hidden="true" />}
         />
-        <StatCard
-          label="Audit events"
-          value={stats.auditCount}
-          hint="Account activity records"
-          icon={<ScrollText size={17} strokeWidth={1.75} aria-hidden="true" />}
-        />
-        <StatCard
-          label="Error logs"
-          value={stats.errorCount}
-          hint="Errors linked to this user"
-          icon={<Bug size={17} strokeWidth={1.75} aria-hidden="true" />}
-          tone="danger"
-        />
+        {canViewAudit && (
+          <StatCard
+            label="Audit events"
+            value={stats.auditCount}
+            hint="Account activity records"
+            icon={<ScrollText size={17} strokeWidth={1.75} aria-hidden="true" />}
+          />
+        )}
+        {canViewErrors && (
+          <StatCard
+            label="Error logs"
+            value={stats.errorCount}
+            hint="Errors linked to this user"
+            icon={<Bug size={17} strokeWidth={1.75} aria-hidden="true" />}
+            tone="danger"
+          />
+        )}
       </div>
 
       <div className="rounded-[12px] border border-border bg-card p-4 sm:p-5">
@@ -747,10 +792,17 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         </div>
       </div>
 
-      <div className="grid items-stretch gap-4 lg:grid-cols-2">
-        <ProfileAuditSummary userId={user.id} refreshKey={statsKey} />
-        <ProfileErrorSummary userId={user.id} refreshKey={statsKey} />
-      </div>
+      {(canViewAudit || canViewErrors) && (
+        <div
+          className={cn(
+            "grid items-stretch gap-4",
+            canViewAudit && canViewErrors && "lg:grid-cols-2",
+          )}
+        >
+          {canViewAudit && <ProfileAuditSummary userId={user.id} refreshKey={statsKey} />}
+          {canViewErrors && <ProfileErrorSummary userId={user.id} refreshKey={statsKey} />}
+        </div>
+      )}
 
       <section className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
@@ -769,6 +821,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         <ProfileSessions
           userId={user.id}
           onChanged={() => setStatsKey((current) => current + 1)}
+          canManage={canBlock}
         />
       </section>
 

@@ -1,3 +1,4 @@
+import { PERMISSIONS } from "@/lib/permissions";
 import {
   ChevronDown,
   LogOut,
@@ -10,6 +11,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { logout } from "@/apps/auth/api";
+import { useRealtime } from "@/apps/realtime";
 import {
   clearPendingOtp,
   clearPendingPassword,
@@ -59,6 +61,8 @@ function initialsFor(email: string, user?: UserRecord | null): string {
 export function UserMenu() {
   const navigate = useNavigate();
   const confirm = useConfirm();
+  const { hasPermission, permissionsLoaded } = useRealtime();
+  const canViewProfile = permissionsLoaded && hasPermission(PERMISSIONS.users.view);
   const [session] = useState(() => getSession());
   const email = session?.email ?? "";
   const [currentUser, setCurrentUser] = useState<UserRecord | null>(null);
@@ -66,7 +70,7 @@ export function UserMenu() {
   const [locking, setLocking] = useState(false);
 
   useEffect(() => {
-    if (!email) return;
+    if (!email || !canViewProfile) return;
     let active = true;
     const load = async () => {
       try {
@@ -84,7 +88,7 @@ export function UserMenu() {
     return () => {
       active = false;
     };
-  }, [email]);
+  }, [email, canViewProfile]);
 
   useEffect(() => {
     const syncTheme = () => setTheme(getStoredTheme());
@@ -203,7 +207,7 @@ export function UserMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {currentUser && (
+        {currentUser && canViewProfile && (
           <DropdownMenuItem
             onSelect={() =>
               void navigate({

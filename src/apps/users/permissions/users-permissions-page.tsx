@@ -1,3 +1,4 @@
+import { PERMISSIONS } from "@/lib/permissions";
 import {
   LoaderCircle,
   Pencil,
@@ -12,6 +13,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { useConfirm } from "@/components/confirm-dialog";
+import { useRealtime } from "@/apps/realtime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,6 +46,11 @@ export function UsersPermissionsPage() {
   usePageTitle("Permissions");
 
   const confirm = useConfirm();
+  const { hasPermission } = useRealtime();
+  const canCreate = hasPermission(PERMISSIONS.permissions.createGroup);
+  const canEdit = hasPermission(PERMISSIONS.permissions.editGroup);
+  const canDelete = hasPermission(PERMISSIONS.permissions.deleteGroup);
+  const canViewCatalog = hasPermission(PERMISSIONS.permissions.viewCatalog);
   const [groups, setGroups] = useState<PermissionGroup[]>([]);
   const [groupsCount, setGroupsCount] = useState(0);
   const [groupsLoading, setGroupsLoading] = useState(true);
@@ -61,6 +68,7 @@ export function UsersPermissionsPage() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   useEffect(() => {
+    if (!canViewCatalog) return;
     let active = true;
     const load = async () => {
       setCatalogLoading(true);
@@ -83,7 +91,7 @@ export function UsersPermissionsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [canViewCatalog]);
 
   useEffect(() => {
     let active = true;
@@ -125,14 +133,18 @@ export function UsersPermissionsPage() {
     ? groups.filter((group) => group.name.toLowerCase().includes(normalizedSearch))
     : groups;
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
+  const effectiveTab =
+    canViewCatalog && activeTab === "permissions" ? "permissions" : "users";
 
   const openCreateGroup = () => {
+    if (!canCreate) return;
     setEditingGroup(null);
     setGroupName("");
     setGroupFormOpen(true);
   };
 
   const openEditGroup = (group: PermissionGroup) => {
+    if (!canEdit) return;
     setEditingGroup(group);
     setGroupName(group.name);
     setGroupFormOpen(true);
@@ -176,7 +188,7 @@ export function UsersPermissionsPage() {
   };
 
   const handleDeleteGroup = async (group: PermissionGroup) => {
-    if (deletingId !== null) return;
+    if (!canDelete || deletingId !== null) return;
     const confirmed = await confirm({
       title: "Delete group?",
       description: (
@@ -228,15 +240,17 @@ export function UsersPermissionsPage() {
             Manage permission groups, their members, and the Django permissions they grant.
           </p>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          onClick={openCreateGroup}
-          className="h-9 gap-1.5 rounded-[8px] text-xs"
-        >
-          <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
-          New group
-        </Button>
+        {canCreate && (
+          <Button
+            type="button"
+            size="sm"
+            onClick={openCreateGroup}
+            className="h-9 gap-1.5 rounded-[8px] text-xs"
+          >
+            <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+            New group
+          </Button>
+        )}
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
@@ -313,7 +327,7 @@ export function UsersPermissionsPage() {
                     ? "Create a group to start assigning members and permissions."
                     : "Try a different search."}
                 </p>
-                {groups.length === 0 && (
+                {groups.length === 0 && canCreate && (
                   <Button
                     type="button"
                     size="sm"
@@ -380,7 +394,9 @@ export function UsersPermissionsPage() {
                         </div>
                       </div>
                     </button>
+                    {(canEdit || canDelete) && (
                     <div className="flex shrink-0 items-center gap-0.5">
+                      {canEdit && (
                       <Button
                         type="button"
                         size="icon-xs"
@@ -392,6 +408,8 @@ export function UsersPermissionsPage() {
                       >
                         <Pencil size={12} strokeWidth={1.75} aria-hidden="true" />
                       </Button>
+                      )}
+                      {canDelete && (
                       <Button
                         type="button"
                         size="icon-xs"
@@ -413,7 +431,9 @@ export function UsersPermissionsPage() {
                           <Trash2 size={12} strokeWidth={1.75} aria-hidden="true" />
                         )}
                       </Button>
+                      )}
                     </div>
+                    )}
                   </div>
                 );
               })
@@ -449,38 +469,44 @@ export function UsersPermissionsPage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openEditGroup(selectedGroup)}
-                    className="h-9 gap-1.5 rounded-[8px] text-xs"
-                  >
-                    <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    disabled={deletingId === selectedGroup.id}
-                    onClick={() => void handleDeleteGroup(selectedGroup)}
-                    className="h-9 gap-1.5 rounded-[8px] text-xs"
-                  >
-                    {deletingId === selectedGroup.id ? (
-                      <LoaderCircle
-                        size={14}
-                        strokeWidth={1.75}
-                        className="animate-spin"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                {(canEdit || canDelete) && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canEdit && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEditGroup(selectedGroup)}
+                        className="h-9 gap-1.5 rounded-[8px] text-xs"
+                      >
+                        <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+                        Edit
+                      </Button>
                     )}
-                    Delete
-                  </Button>
-                </div>
+                    {canDelete && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        disabled={deletingId === selectedGroup.id}
+                        onClick={() => void handleDeleteGroup(selectedGroup)}
+                        className="h-9 gap-1.5 rounded-[8px] text-xs"
+                      >
+                        {deletingId === selectedGroup.id ? (
+                          <LoaderCircle
+                            size={14}
+                            strokeWidth={1.75}
+                            className="animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                        )}
+                        Delete
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -488,18 +514,18 @@ export function UsersPermissionsPage() {
               <div
                 role="tablist"
                 aria-label="Group sections"
-                className="grid w-full grid-cols-2 gap-1.5 rounded-[12px] border border-border bg-card p-1.5"
+                className={cn("grid w-full gap-1.5 rounded-[12px] border border-border bg-card p-1.5", canViewCatalog ? "grid-cols-2" : "grid-cols-1")}
               >
                 <button
                   type="button"
                   role="tab"
                   id="group-tab-users"
                   aria-controls="group-panel-users"
-                  aria-selected={activeTab === "users"}
+                  aria-selected={effectiveTab === "users"}
                   onClick={() => setActiveTab("users")}
                   className={cn(
                     "group flex min-w-0 flex-1 items-center gap-2.5 rounded-[9px] px-3.5 py-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                    activeTab === "users"
+                    effectiveTab === "users"
                       ? "bg-primary text-primary-foreground shadow-sm"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
@@ -507,7 +533,7 @@ export function UsersPermissionsPage() {
                   <span
                     className={cn(
                       "flex size-8 shrink-0 items-center justify-center rounded-[8px] border transition-colors",
-                      activeTab === "users"
+                      effectiveTab === "users"
                         ? "border-primary-foreground/20 bg-primary-foreground/15"
                         : "border-border bg-muted",
                     )}
@@ -520,7 +546,7 @@ export function UsersPermissionsPage() {
                       <span
                         className={cn(
                           "rounded-full px-1.5 py-0.5 font-mono text-[10px]",
-                          activeTab === "users"
+                          effectiveTab === "users"
                             ? "bg-primary-foreground/15 text-primary-foreground"
                             : "bg-background/70 text-muted-foreground",
                         )}
@@ -531,7 +557,7 @@ export function UsersPermissionsPage() {
                     <span
                       className={cn(
                         "mt-0.5 block truncate text-[10px]",
-                        activeTab === "users"
+                        effectiveTab === "users"
                           ? "text-primary-foreground/75"
                           : "text-muted-foreground",
                       )}
@@ -541,16 +567,17 @@ export function UsersPermissionsPage() {
                   </span>
                 </button>
 
+                {canViewCatalog && (
                 <button
                   type="button"
                   role="tab"
                   id="group-tab-permissions"
                   aria-controls="group-panel-permissions"
-                  aria-selected={activeTab === "permissions"}
+                  aria-selected={effectiveTab === "permissions"}
                   onClick={() => setActiveTab("permissions")}
                   className={cn(
                     "group flex min-w-0 flex-1 items-center gap-2.5 rounded-[9px] px-3.5 py-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                    activeTab === "permissions"
+                    effectiveTab === "permissions"
                       ? "bg-primary text-primary-foreground shadow-sm"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
@@ -558,7 +585,7 @@ export function UsersPermissionsPage() {
                   <span
                     className={cn(
                       "flex size-8 shrink-0 items-center justify-center rounded-[8px] border transition-colors",
-                      activeTab === "permissions"
+                      effectiveTab === "permissions"
                         ? "border-primary-foreground/20 bg-primary-foreground/15"
                         : "border-border bg-muted",
                     )}
@@ -571,7 +598,7 @@ export function UsersPermissionsPage() {
                       <span
                         className={cn(
                           "rounded-full px-1.5 py-0.5 font-mono text-[10px]",
-                          activeTab === "permissions"
+                          effectiveTab === "permissions"
                             ? "bg-primary-foreground/15 text-primary-foreground"
                             : "bg-background/70 text-muted-foreground",
                         )}
@@ -582,7 +609,7 @@ export function UsersPermissionsPage() {
                     <span
                       className={cn(
                         "mt-0.5 block truncate text-[10px]",
-                        activeTab === "permissions"
+                        effectiveTab === "permissions"
                           ? "text-primary-foreground/75"
                           : "text-muted-foreground",
                       )}
@@ -591,9 +618,10 @@ export function UsersPermissionsPage() {
                     </span>
                   </span>
                 </button>
+                )}
               </div>
 
-              {activeTab === "users" ? (
+              {effectiveTab === "users" ? (
                 <div
                   role="tabpanel"
                   id="group-panel-users"
@@ -603,6 +631,7 @@ export function UsersPermissionsPage() {
                     key={`${selectedGroup.id}-users`}
                     group={selectedGroup}
                     onChanged={refreshGroups}
+                    canManage={canEdit}
                   />
                 </div>
               ) : (
@@ -617,6 +646,7 @@ export function UsersPermissionsPage() {
                     catalog={catalog}
                     catalogLoading={catalogLoading}
                     onSaved={handleGroupUpdated}
+                    canManage={canEdit}
                   />
                 </div>
               )}
@@ -662,15 +692,17 @@ export function UsersPermissionsPage() {
               </span>
             </div>
 
-            <Button
-              type="button"
-              size="sm"
-              onClick={openCreateGroup}
-              className="h-9 gap-1.5 rounded-[8px] text-xs"
-            >
-              <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
-              New group
-            </Button>
+            {canCreate && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={openCreateGroup}
+                className="h-9 gap-1.5 rounded-[8px] text-xs"
+              >
+                <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                New group
+              </Button>
+            )}
           </div>
         )}
       </div>

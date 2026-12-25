@@ -55,9 +55,11 @@ function userInitials(user: Pick<UserRecord, "first_name" | "last_name" | "email
 export function GroupUsersPanel({
   group,
   onChanged,
+  canManage = true,
 }: {
   group: PermissionGroup;
   onChanged: () => void | Promise<void>;
+  canManage?: boolean;
 }) {
   const confirm = useConfirm();
   const [members, setMembers] = useState<UserRecord[]>([]);
@@ -149,7 +151,7 @@ export function GroupUsersPanel({
   const reload = () => setRefreshKey((current) => current + 1);
 
   const handleRemove = async (member: UserRecord) => {
-    if (removingId) return;
+    if (!canManage || removingId) return;
     const confirmed = await confirm({
       title: "Remove user from group?",
       description: (
@@ -186,7 +188,7 @@ export function GroupUsersPanel({
   };
 
   const handleAdd = async (candidate: UserRecord) => {
-    if (addingId) return;
+    if (!canManage || addingId) return;
     setAddingId(candidate.id);
     try {
       await addUserToPermissionGroup(group.id, candidate.id);
@@ -206,7 +208,7 @@ export function GroupUsersPanel({
     }
   };
 
-  const columns: DataTableColumn<UserRecord>[] = [
+  const allColumns: DataTableColumn<UserRecord>[] = [
     {
       id: "user",
       header: "Member",
@@ -292,6 +294,10 @@ export function GroupUsersPanel({
     },
   ];
 
+  const columns = canManage
+    ? allColumns
+    : allColumns.filter((column) => column.id !== "actions");
+
   return (
     <>
       <DataTable
@@ -333,19 +339,22 @@ export function GroupUsersPanel({
               <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
               Refresh
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setAddOpen(true)}
-              className="h-9 gap-1.5 rounded-[8px]"
-            >
-              <UserPlus size={14} strokeWidth={1.75} aria-hidden="true" />
-              Add user
-            </Button>
+            {canManage && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setAddOpen(true)}
+                className="h-9 gap-1.5 rounded-[8px]"
+              >
+                <UserPlus size={14} strokeWidth={1.75} aria-hidden="true" />
+                Add user
+              </Button>
+            )}
           </div>
         }
       />
 
+      {canManage && (
       <Dialog
         open={addOpen}
         onOpenChange={(open) => {
@@ -460,6 +469,7 @@ export function GroupUsersPanel({
           </div>
         </DialogContent>
       </Dialog>
+      )}
     </>
   );
 }

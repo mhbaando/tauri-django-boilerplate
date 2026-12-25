@@ -1,5 +1,7 @@
+import { PERMISSIONS } from "@/lib/permissions";
 import { createFileRoute } from "@tanstack/react-router";
 
+import { RequirePermission } from "@/components/permission-gate";
 import { UsersProfilePage } from "@/apps/users/profile/users-profile-page";
 
 export const Route = createFileRoute("/_app/users/$userId/")({
@@ -8,5 +10,9 @@ export const Route = createFileRoute("/_app/users/$userId/")({
 
 function UserProfileRoute() {
   const { userId } = Route.useParams();
-  return <UsersProfilePage userId={userId} />;
+  return (
+    <RequirePermission permission={PERMISSIONS.users.view}>
+      <UsersProfilePage userId={userId} />
+    </RequirePermission>
+  );
 }

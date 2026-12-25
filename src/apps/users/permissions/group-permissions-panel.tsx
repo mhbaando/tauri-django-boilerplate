@@ -179,11 +179,13 @@ export function GroupPermissionsPanel({
   catalog,
   catalogLoading,
   onSaved,
+  canManage = true,
 }: {
   group: PermissionGroup;
   catalog: PermissionItem[];
   catalogLoading: boolean;
   onSaved: (group: PermissionGroup) => void;
+  canManage?: boolean;
 }) {
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(group.permissions),
@@ -236,6 +238,7 @@ export function GroupPermissionsPanel({
   );
 
   const togglePermission = (name: string) => {
+    if (!canManage) return;
     setSelected((current) => {
       const next = new Set(current);
       if (next.has(name)) {
@@ -253,6 +256,7 @@ export function GroupPermissionsPanel({
       .map((permission) => `${permission.app_label}.${permission.codename}`);
 
   const toggleApp = (appLabel: string) => {
+    if (!canManage) return;
     const names = appPermissionNames(appLabel);
     const allSelected = names.every((name) => selected.has(name));
     setSelected((current) => {
@@ -273,7 +277,7 @@ export function GroupPermissionsPanel({
   };
 
   const handleSave = async () => {
-    if (saving || !dirty) return;
+    if (!canManage || saving || !dirty) return;
     setSaving(true);
     try {
       const updated = await setPermissionGroupPermissions(
@@ -390,15 +394,17 @@ export function GroupPermissionsPanel({
                     <span className="font-mono text-[10px] text-muted-foreground">
                       {selectedInApp}/{names.length} selected
                     </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => toggleApp(appLabel)}
-                      className="h-7 rounded-[7px] px-2 text-[11px]"
-                    >
-                      {allSelected ? "Clear" : "Select all"}
-                    </Button>
+                    {canManage && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => toggleApp(appLabel)}
+                        className="h-7 rounded-[7px] px-2 text-[11px]"
+                      >
+                        {allSelected ? "Clear" : "Select all"}
+                      </Button>
+                    )}
                   </div>
                 </div>
 
@@ -420,8 +426,9 @@ export function GroupPermissionsPanel({
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={!canManage}
                           onChange={() => togglePermission(fullName)}
-                          className="mt-0.5 size-4 shrink-0 cursor-pointer accent-primary"
+                          className="mt-0.5 size-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-60"
                           aria-label={`${action.label} ${resourceLabel(permission.model)}`}
                         />
                         <div className="min-w-0 flex-1">
@@ -474,38 +481,44 @@ export function GroupPermissionsPanel({
             · {selected.size} of {catalog.length} permissions selected
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={!dirty || saving}
-            onClick={handleDiscard}
-            className="h-9 gap-1.5 rounded-[8px] text-xs"
-          >
-            <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
-            Discard
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={!dirty || saving}
-            onClick={() => void handleSave()}
-            className="h-9 gap-1.5 rounded-[8px] text-xs font-semibold"
-          >
-            {saving ? (
-              <LoaderCircle
-                size={14}
-                strokeWidth={1.75}
-                className="animate-spin"
-                aria-hidden="true"
-              />
-            ) : (
-              <Save size={14} strokeWidth={1.75} aria-hidden="true" />
-            )}
-            Save changes
-          </Button>
-        </div>
+        {canManage ? (
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!dirty || saving}
+              onClick={handleDiscard}
+              className="h-9 gap-1.5 rounded-[8px] text-xs"
+            >
+              <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+              Discard
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!dirty || saving}
+              onClick={() => void handleSave()}
+              className="h-9 gap-1.5 rounded-[8px] text-xs font-semibold"
+            >
+              {saving ? (
+                <LoaderCircle
+                  size={14}
+                  strokeWidth={1.75}
+                  className="animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Save size={14} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              Save changes
+            </Button>
+          </div>
+        ) : (
+          <Badge variant="outline" className="text-[10px] text-muted-foreground">
+            Read-only · requires change_group
+          </Badge>
+        )}
       </div>
     </div>
   );

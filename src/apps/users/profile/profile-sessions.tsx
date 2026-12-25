@@ -76,9 +76,11 @@ function sessionStatusBadge(session: UserSession) {
 export function ProfileSessions({
   userId,
   onChanged,
+  canManage = true,
 }: {
   userId: string;
   onChanged?: () => void;
+  canManage?: boolean;
 }) {
   const confirm = useConfirm();
   const [sessions, setSessions] = useState<UserSession[]>([]);
@@ -181,7 +183,7 @@ export function ProfileSessions({
     }
   };
 
-  const columns: DataTableColumn<UserSession>[] = [
+  const allColumns: DataTableColumn<UserSession>[] = [
     {
       id: "session",
       header: "Session / Device",
@@ -341,6 +343,10 @@ export function ProfileSessions({
       },
     },
   ];
+
+  const columns = canManage
+    ? allColumns
+    : allColumns.filter((column) => column.id !== "actions");
 
   return (
     <DataTable
