@@ -15,7 +15,12 @@ class UserViewSet(PaginatedListMixin, viewsets.ModelViewSet):
     """User CRUD. Permissions come from DRF default (IsAuthenticated)."""
 
     def get_queryset(self):
-        return list_users()
+        params = self.request.query_params
+        return list_users(
+            search=params.get("search"),
+            is_active=params.get("is_active"),
+            is_staff=params.get("is_staff"),
+        )
 
     def get_serializer_class(self):
         if self.action == "create":
