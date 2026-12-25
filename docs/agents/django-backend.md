@@ -224,6 +224,7 @@ All JSON responses use one shape:
   | `/groups/` | POST | `auth.add_group` | Create group `{name}` → 201 |
   | `/groups/{id}/` | GET/PUT/PATCH/DELETE | `auth.view_group` / `auth.change_group` / `auth.delete_group` | Retrieve/rename/delete group |
   | `/groups/{id}/permissions/` | PUT | `auth.change_group` | Set group permissions `{permissions: ["app.codename", ...]}` → group payload |
+  | `/groups/{id}/members/` | GET | `auth.view_group` | Paginated/searchable group members (`?search=&page=&page_size=`) using `list_group_members` + `UserSerializer` |
   | `/groups/{id}/users/` | POST | `auth.change_group` | Add user `{user_id}` to group → group payload |
   | `/groups/{id}/users/{user_id}/` | DELETE | `auth.change_group` | Remove user from group → group payload |
   - `GroupViewSet` CRUD uses default `DjangoModelPermissionsWithView`; custom actions override `get_permissions()` with `[HasDjangoPermission("auth.change_group")]`; action methods accept `*args, **kwargs` (URLPathVersioning passes `version`). Responses use success envelope; errors use global envelope (400 validation/unknown permission, 409 duplicate name).
