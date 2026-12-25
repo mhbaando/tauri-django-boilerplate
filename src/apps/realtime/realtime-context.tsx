@@ -103,7 +103,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         (event) => {
           if (!active) return;
           setPermissions(event.payload.permissions ?? []);
+          setPermissionsLoaded(true);
           setVersion(typeof event.payload.version === "number" ? event.payload.version : null);
+          // Reconcile groups and guard against a missed/stale event payload.
+          void refreshPermissions();
         },
       );
       const unlistenStatus = await listen<RealtimeStatusPayload>("realtime-status", (event) => {
@@ -140,6 +143,20 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       for (const unlisten of unlisteners) unlisten();
     };
   }, [navigate, refreshPermissions]);
+
+  useEffect(() => {
+    const refreshOnFocus = () => {
+      if (document.visibilityState === "visible") {
+        void refreshPermissions();
+      }
+    };
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    return () => {
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+    };
+  }, [refreshPermissions]);
 
   return (
     <RealtimeContext.Provider

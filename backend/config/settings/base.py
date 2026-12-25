@@ -293,9 +293,10 @@ BLOCKLIST_CACHE_TTL_SECONDS = int(os.environ.get("BLOCKLIST_CACHE_TTL_SECONDS", 
 # Django Channels (Redis-backed channel layer)
 # https://channels.readthedocs.io/en/latest/topics/channel_layers.html
 
-# channels_redis uses 5s blocking BZPOPMIN receive timeouts. redis-py 8 defaults
-# its socket read timeout to 5s, which races and can raise TimeoutError while
-# waiting for a normal empty poll. Keep socket timeout above the blocking timeout.
+# channels_redis uses blocking BZPOPMIN receive timeouts. redis-py is pinned to
+# 7.x (<8) in pyproject.toml to avoid redis-py 8 socket-timeout races that raised
+# TimeoutError during normal empty polls; socket_timeout stays above brpop_timeout
+# (custom BoilerplateRedisChannelLayer sets brpop_timeout=2s).
 REDIS_CHANNEL_SOCKET_TIMEOUT_SECONDS = int(
     os.environ.get("REDIS_CHANNEL_SOCKET_TIMEOUT_SECONDS", "15")
 )
