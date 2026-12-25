@@ -221,20 +221,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
           sidebarCollapsed ? "w-[76px]" : "w-[272px]",
         )}
       >
-        <button
-          type="button"
-          onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="absolute top-5 -right-3 z-20 flex size-6 items-center justify-center rounded-full border border-sidebar-border/90 bg-background text-muted-foreground shadow-sm transition-all duration-200 hover:scale-105 hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/60"
-        >
-          {sidebarCollapsed ? (
-            <PanelLeftOpen size={13} strokeWidth={1.75} aria-hidden="true" />
-          ) : (
-            <PanelLeftClose size={13} strokeWidth={1.75} aria-hidden="true" />
-          )}
-        </button>
-
         <nav
           aria-label="Main navigation"
           className={cn(
@@ -330,7 +316,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <div
           className={cn(
             "mt-auto border-t border-sidebar-border/60",
-            sidebarCollapsed ? "flex justify-center px-2 py-3" : "px-5 py-3",
+            sidebarCollapsed
+              ? "flex flex-col items-center gap-2 px-2 py-3"
+              : "flex items-center justify-between gap-3 px-5 py-3",
           )}
         >
           <span
@@ -339,10 +327,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 ? "Realtime security connection is live"
                 : "Realtime security connection is offline"
             }
-            className={cn(
-              "inline-flex items-center gap-2 text-[11px] font-medium text-muted-foreground",
-              sidebarCollapsed && "justify-center",
-            )}
+            className="inline-flex items-center gap-2 text-[11px] font-medium text-muted-foreground"
           >
             <span className="relative flex size-2 shrink-0">
               {realtimeStatus === "authenticated" && (
@@ -370,6 +355,20 @@ export function AppLayout({ children }: { children: ReactNode }) {
               {realtimeStatus === "authenticated" ? "Live connection" : "Offline"}
             </span>
           </span>
+
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="flex size-8 shrink-0 items-center justify-center rounded-[9px] text-muted-foreground transition-all duration-150 outline-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring/60 active:scale-95"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen size={15} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={15} strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
         </div>
       </aside>
 
