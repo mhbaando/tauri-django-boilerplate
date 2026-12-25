@@ -19,6 +19,7 @@ FACTORY_GROUPS: dict[str, list[str]] = {
         "users.block_user",
         "users.change_user_password",
         "users.reset_user_password",
+        "app_auth.view_device",
     ],
     "Security Manager": [
         "security.view_blockentry",
@@ -27,6 +28,7 @@ FACTORY_GROUPS: dict[str, list[str]] = {
         "security.block_user",
         "security.block_device",
         "security.block_ip",
+        "app_auth.view_device",
         "security.view_loginattempt",
         "audit.view_auditlog",
         "audit.view_errorlog",

@@ -23,6 +23,9 @@ export const PERMISSIONS = {
     blockDevice: "security.block_device",
     blockIp: "security.block_ip",
   },
+  devices: {
+    view: "app_auth.view_device",
+  },
   audit: {
     viewLogs: "audit.view_auditlog",
     viewErrors: "audit.view_errorlog",

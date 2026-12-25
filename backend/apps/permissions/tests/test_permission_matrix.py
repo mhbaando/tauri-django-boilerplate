@@ -117,6 +117,8 @@ def test_action_specific_permissions_are_enforced():
 
     assert viewer_client.get("/api/v1/users/").status_code == 200
     assert viewer_client.get(f"/api/v1/users/{target.id}/").status_code == 200
+    assert viewer_client.get(f"/api/v1/users/{target.id}/sessions/").status_code == 403
+    _grant(viewer, "app_auth.view_device")
     assert viewer_client.get(f"/api/v1/users/{target.id}/sessions/").status_code == 200
     assert (
         viewer_client.post(

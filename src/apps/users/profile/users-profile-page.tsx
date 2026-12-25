@@ -25,6 +25,7 @@ import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 
 import { useConfirm } from "@/components/confirm-dialog";
+import { PermissionGate } from "@/components/permission-gate";
 import { useRealtime } from "@/apps/realtime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -178,17 +179,21 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   const canResetPassword = hasPermission(PERMISSIONS.users.resetPassword);
   const canBlockUser = hasPermission(PERMISSIONS.security.blockUser);
   const canBlockDevice = hasPermission(PERMISSIONS.security.blockDevice);
+  const canViewSessions = hasPermission(PERMISSIONS.devices.view);
   const canViewAudit = hasPermission(PERMISSIONS.audit.viewLogs);
   const canViewErrors = hasPermission(PERMISSIONS.audit.viewErrors);
   const hasMoreActions = canChangePassword || canResetPassword || canBlockUser;
   const hasToolbarActions = canEdit || canDelete || hasMoreActions;
-  const visibleStatCount = 2 + Number(canViewAudit) + Number(canViewErrors);
+  const visibleStatCount =
+    (canViewSessions ? 2 : 0) + Number(canViewAudit) + Number(canViewErrors);
   const statGridClass =
-    visibleStatCount === 4
+    visibleStatCount >= 4
       ? "xl:grid-cols-4"
       : visibleStatCount === 3
         ? "xl:grid-cols-3"
-        : "xl:grid-cols-2";
+        : visibleStatCount === 2
+          ? "xl:grid-cols-2"
+          : "xl:grid-cols-1";
 
   const [user, setUser] = useState<UserRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -246,7 +251,9 @@ export function UsersProfilePage({ userId }: { userId: string }) {
     let active = true;
     const loadStats = async () => {
       const [sessionsResult, auditResult, errorsResult] = await Promise.allSettled([
-        fetchUserSessions({ id: userId, page: 1, page_size: 100 }),
+        canViewSessions
+          ? fetchUserSessions({ id: userId, page: 1, page_size: 100 })
+          : Promise.resolve(null),
         canViewAudit
           ? fetchAuditLogs({ page: 1, page_size: 1, user_id: userId })
           : Promise.resolve(null),
@@ -255,10 +262,10 @@ export function UsersProfilePage({ userId }: { userId: string }) {
           : Promise.resolve(null),
       ]);
       if (!active) return;
-      const sessions =
-        sessionsResult.status === "fulfilled" ? sessionsResult.value.results : [];
-      const totalSessions =
-        sessionsResult.status === "fulfilled" ? sessionsResult.value.count : 0;
+      const sessionsValue =
+        sessionsResult.status === "fulfilled" ? sessionsResult.value : null;
+      const sessions = canViewSessions && sessionsValue ? sessionsValue.results : [];
+      const totalSessions = canViewSessions && sessionsValue ? sessionsValue.count : 0;
       const auditValue =
         auditResult.status === "fulfilled" ? auditResult.value : null;
       const errorValue =
@@ -274,7 +281,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
     return () => {
       active = false;
     };
-  }, [userId, statsKey, canViewAudit, canViewErrors]);
+  }, [userId, statsKey, canViewSessions, canViewAudit, canViewErrors]);
 
   const reloadUser = async () => {
     try {
@@ -730,19 +737,24 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         </div>
       </div>
 
-      <div className={cn("grid gap-3 sm:grid-cols-2", statGridClass)}>
-        <StatCard
-          label="Active sessions"
-          value={stats.activeSessions}
-          hint={`${stats.totalSessions} total session${stats.totalSessions === 1 ? "" : "s"}`}
-          icon={<ShieldCheck size={17} strokeWidth={1.75} aria-hidden="true" />}
-        />
-        <StatCard
-          label="Total sessions"
-          value={stats.totalSessions}
-          hint="Current, active, and previous"
-          icon={<Laptop size={17} strokeWidth={1.75} aria-hidden="true" />}
-        />
+      {visibleStatCount > 0 && (
+        <div className={cn("grid gap-3 sm:grid-cols-2", statGridClass)}>
+          {canViewSessions && (
+            <>
+              <StatCard
+                label="Active sessions"
+                value={stats.activeSessions}
+                hint={`${stats.totalSessions} total session${stats.totalSessions === 1 ? "" : "s"}`}
+                icon={<ShieldCheck size={17} strokeWidth={1.75} aria-hidden="true" />}
+              />
+              <StatCard
+                label="Total sessions"
+                value={stats.totalSessions}
+                hint="Current, active, and previous"
+                icon={<Laptop size={17} strokeWidth={1.75} aria-hidden="true" />}
+              />
+            </>
+          )}
         {canViewAudit && (
           <StatCard
             label="Audit events"
@@ -751,17 +763,19 @@ export function UsersProfilePage({ userId }: { userId: string }) {
             icon={<ScrollText size={17} strokeWidth={1.75} aria-hidden="true" />}
           />
         )}
-        {canViewErrors && (
-          <StatCard
-            label="Error logs"
-            value={stats.errorCount}
-            hint="Errors linked to this user"
-            icon={<Bug size={17} strokeWidth={1.75} aria-hidden="true" />}
-            tone="danger"
-          />
-        )}
-      </div>
+          {canViewErrors && (
+            <StatCard
+              label="Error logs"
+              value={stats.errorCount}
+              hint="Errors linked to this user"
+              icon={<Bug size={17} strokeWidth={1.75} aria-hidden="true" />}
+              tone="danger"
+            />
+          )}
+        </div>
+      )}
 
+      <PermissionGate permission={PERMISSIONS.users.view}>
       <div className="rounded-[12px] border border-border bg-card p-4 sm:p-5">
         <div className="mb-2 flex items-center gap-2">
           <span className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-muted text-muted-foreground">
@@ -796,6 +810,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
           <DetailRow label="Updated" value={formatDateTime(user.updated_at)} />
         </div>
       </div>
+      </PermissionGate>
 
       {(canViewAudit || canViewErrors) && (
         <div
@@ -809,6 +824,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         </div>
       )}
 
+      {canViewSessions && (
       <section className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2">
@@ -829,6 +845,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
           canManage={canBlockDevice && canEdit}
         />
       </section>
+      )}
 
       <Dialog open={editOpen} onOpenChange={(open) => setEditOpen(open)}>
         <DialogContent className="rounded-2xl border-none p-5 ring-1 ring-border sm:max-w-lg">

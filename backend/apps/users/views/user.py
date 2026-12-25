@@ -84,6 +84,11 @@ class UserViewSet(PaginatedListMixin, viewsets.ModelViewSet):
             return [HasDjangoPermission("users.change_user_password")]
         if self.action == "reset_password":
             return [HasDjangoPermission("users.reset_user_password")]
+        if self.action == "sessions":
+            return [
+                HasDjangoPermission("users.view_user"),
+                HasDjangoPermission("app_auth.view_device"),
+            ]
         if self.action in {"block_session", "unblock_session"}:
             return [
                 HasDjangoPermission("users.change_user"),
