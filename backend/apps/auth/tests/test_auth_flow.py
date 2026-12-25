@@ -1,0 +1,288 @@
+import re
+from datetime import timedelta
+
+import pytest
+from django.utils import timezone
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
+
+from apps.auth.models import Device, OTPChallenge
+
+PASSWORD = "Str0ng-Passw0rd!42"
+
+
+def _login(api_client, *, email, password=PASSWORD, device_id="device-1", **extra):
+    return api_client.post(
+        "/api/v1/auth/login/",
+        {"email": email, "password": password, "device_id": device_id, **extra},
+        format="json",
+    )
+
+
+def _extract_otp(mail_message) -> str:
+    match = re.search(r"\b(\d{6})\b", mail_message.body)
+    assert match, mail_message.body
+    return match.group(1)
+
+
+def _complete_otp_login(api_client, mailoutbox, user, device_id: str = "device-1"):
+    res = _login(api_client, email=user.email, device_id=device_id)
+    assert res.status_code == 200, res.data
+    data = res.json()["data"]
+    assert data["otp_required"] is True
+    code = _extract_otp(mailoutbox[-1])
+    verify_res = api_client.post(
+        "/api/v1/auth/otp/verify/",
+        {"otp_id": data["otp_id"], "code": code},
+        format="json",
+    )
+    assert verify_res.status_code == 200, verify_res.data
+    return verify_res.json()["data"]
+
+
+@pytest.mark.django_db
+def test_new_device_login_requires_otp_and_emails_code(api_client, user, mailoutbox):
+    res = _login(api_client, email=user.email, device_id="new-device", device_name="Laptop")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["error"] is False
+    assert body["Message"] == "Success"
+    data = body["data"]
+    assert data["otp_required"] is True
+    assert data["otp_id"]
+    assert data["expires_in"] > 0
+    assert "access" not in data
+    assert len(mailoutbox) == 1
+    assert user.email in mailoutbox[0].to
+
+    challenge = OTPChallenge.objects.get(pk=data["otp_id"])
+    assert challenge.user == user
+    assert challenge.device_id == "new-device"
+    assert challenge.attempts == 0
+    code = _extract_otp(mailoutbox[0])
+    assert code not in challenge.code_hash
+    assert Device.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_verify_otp_trusts_device_and_issues_device_bound_tokens(api_client, user, mailoutbox):
+    data = _complete_otp_login(api_client, mailoutbox, user, "device-1")
+    assert data["otp_required"] is False
+    assert data["access"] and data["refresh"]
+    assert data["device"]["device_id"] == "device-1"
+
+    device = Device.objects.get(user=user, device_id="device-1")
+    assert device.last_used_at is not None
+    assert device.created_by == user
+    assert data["device"]["id"] == str(device.id)
+
+    access = AccessToken(data["access"])
+    refresh = RefreshToken(data["refresh"])
+    assert access["device_id"] == str(device.id)
+    assert refresh["device_id"] == str(device.id)
+    assert access["user_id"] == str(user.id)
+
+    challenge = OTPChallenge.objects.get(user=user, device_id="device-1")
+    assert challenge.consumed_at is not None
+
+
+@pytest.mark.django_db
+def test_second_login_same_device_skips_otp(api_client, user, mailoutbox):
+    _complete_otp_login(api_client, mailoutbox, user, "device-1")
+    sent_after_first = len(mailoutbox)
+
+    res = _login(api_client, email=user.email, device_id="device-1")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["error"] is False
+    assert body["Message"] == "Success"
+    data = body["data"]
+    assert data["otp_required"] is False
+    assert data["access"] and data["refresh"]
+    assert data["device"]["device_id"] == "device-1"
+    assert len(mailoutbox) == sent_after_first
+    assert Device.objects.filter(user=user).count() == 1
+
+
+@pytest.mark.django_db
+def test_wrong_password_and_unknown_email_use_same_generic_error(api_client, user, mailoutbox):
+    wrong_password = _login(api_client, email=user.email, password="wrong", device_id="d1")
+    unknown_email = _login(
+        api_client, email="nobody@example.com", password=PASSWORD, device_id="d1"
+    )
+    for res in (wrong_password, unknown_email):
+        assert res.status_code == 401
+        body = res.json()
+        assert body["error"] is True
+        assert body["Message"] == "Invalid email or password."
+        assert body["data"] == []
+    assert len(mailoutbox) == 0
+    assert Device.objects.count() == 0
+    assert OTPChallenge.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_login_requires_device_id(api_client, user):
+    res = api_client.post(
+        "/api/v1/auth/login/",
+        {"email": user.email, "password": PASSWORD},
+        format="json",
+    )
+    assert res.status_code == 400
+    body = res.json()
+    assert body["error"] is True
+    assert body["data"] == []
+
+
+@pytest.mark.django_db
+def test_otp_wrong_code_attempts_expiry_and_single_use(api_client, user, mailoutbox):
+    res = _login(api_client, email=user.email, device_id="device-1")
+    otp_id = res.json()["data"]["otp_id"]
+    code = _extract_otp(mailoutbox[-1])
+    wrong_code = "000000" if code != "000000" else "111111"
+
+    bad = api_client.post(
+        "/api/v1/auth/otp/verify/",
+        {"otp_id": otp_id, "code": wrong_code},
+        format="json",
+    )
+    assert bad.status_code == 400
+    assert bad.json()["Message"] == "Invalid OTP code."
+    assert bad.json()["data"] == []
+    challenge = OTPChallenge.objects.get(pk=otp_id)
+    assert challenge.attempts == 1
+
+    # Expired challenge is rejected.
+    OTPChallenge.objects.filter(pk=otp_id).update(expires_at=timezone.now() - timedelta(seconds=1))
+    expired = api_client.post(
+        "/api/v1/auth/otp/verify/",
+        {"otp_id": otp_id, "code": code},
+        format="json",
+    )
+    assert expired.status_code == 400
+    assert expired.json()["Message"] == "Invalid or expired OTP."
+
+    # Fresh challenge succeeds once, then cannot be reused.
+    res = _login(api_client, email=user.email, device_id="device-2")
+    otp_id = res.json()["data"]["otp_id"]
+    code = _extract_otp(mailoutbox[-1])
+    ok = api_client.post(
+        "/api/v1/auth/otp/verify/",
+        {"otp_id": otp_id, "code": code},
+        format="json",
+    )
+    assert ok.status_code == 200
+    replay = api_client.post(
+        "/api/v1/auth/otp/verify/",
+        {"otp_id": otp_id, "code": code},
+        format="json",
+    )
+    assert replay.status_code == 400
+    assert replay.json()["Message"] == "Invalid or expired OTP."
+
+
+@pytest.mark.django_db
+def test_otp_max_attempts_locks_challenge(api_client, user, mailoutbox):
+    res = _login(api_client, email=user.email, device_id="device-1")
+    otp_id = res.json()["data"]["otp_id"]
+    code = _extract_otp(mailoutbox[-1])
+    wrong_code = "000000" if code != "000000" else "111111"
+
+    for _ in range(4):
+        bad = api_client.post(
+            "/api/v1/auth/otp/verify/",
+            {"otp_id": otp_id, "code": wrong_code},
+            format="json",
+        )
+        assert bad.status_code == 400
+        assert bad.json()["Message"] == "Invalid OTP code."
+
+    fifth = api_client.post(
+        "/api/v1/auth/otp/verify/",
+        {"otp_id": otp_id, "code": wrong_code},
+        format="json",
+    )
+    assert fifth.status_code == 400
+    assert fifth.json()["Message"] == "Invalid OTP code."
+    challenge = OTPChallenge.objects.get(pk=otp_id)
+    assert challenge.attempts == challenge.max_attempts
+    assert challenge.consumed_at is not None
+
+    locked = api_client.post(
+        "/api/v1/auth/otp/verify/",
+        {"otp_id": otp_id, "code": code},
+        format="json",
+    )
+    assert locked.status_code == 400
+    assert locked.json()["Message"] == "Invalid or expired OTP."
+
+
+@pytest.mark.django_db
+def test_login_from_another_new_device_requires_otp_again(api_client, user, mailoutbox):
+    _complete_otp_login(api_client, mailoutbox, user, "device-1")
+    sent_before = len(mailoutbox)
+
+    res = _login(api_client, email=user.email, device_id="device-2")
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["otp_required"] is True
+    assert len(mailoutbox) == sent_before + 1
+    assert Device.objects.filter(user=user).count() == 1
+
+
+@pytest.mark.django_db
+def test_refresh_requires_matching_device_and_rotates(api_client, user, mailoutbox):
+    data = _complete_otp_login(api_client, mailoutbox, user, "device-1")
+    refresh_token = data["refresh"]
+    device = Device.objects.get(user=user, device_id="device-1")
+
+    # Missing X-Device-Id header -> rejected.
+    missing = api_client.post(
+        "/api/v1/auth/token/refresh/",
+        {"refresh": refresh_token},
+        format="json",
+    )
+    assert missing.status_code == 401
+    assert missing.json()["error"] is True
+    assert missing.json()["data"] == []
+
+    wrong = api_client.post(
+        "/api/v1/auth/token/refresh/",
+        {"refresh": refresh_token},
+        format="json",
+        HTTP_X_DEVICE_ID="other-device",
+    )
+    assert wrong.status_code == 401
+    assert wrong.json()["error"] is True
+
+    refreshed = api_client.post(
+        "/api/v1/auth/token/refresh/",
+        {"refresh": refresh_token},
+        format="json",
+        HTTP_X_DEVICE_ID="device-1",
+    )
+    assert refreshed.status_code == 200
+    body = refreshed.json()
+    assert body["error"] is False
+    assert body["Message"] == "Success"
+    new_tokens = body["data"]
+    assert new_tokens["refresh"] != refresh_token
+    assert AccessToken(new_tokens["access"])["device_id"] == str(device.id)
+    assert RefreshToken(new_tokens["refresh"])["device_id"] == str(device.id)
+
+    reused = api_client.post(
+        "/api/v1/auth/token/refresh/",
+        {"refresh": refresh_token},
+        format="json",
+        HTTP_X_DEVICE_ID="device-1",
+    )
+    assert reused.status_code == 401
+    assert reused.json()["error"] is True
+
+
+@pytest.mark.django_db
+def test_soft_deleted_user_cannot_login(api_client, user, mailoutbox):
+    user.delete()
+    res = _login(api_client, email=user.email, device_id="device-1")
+    assert res.status_code == 401
+    assert res.json()["Message"] == "Invalid email or password."
+    assert len(mailoutbox) == 0

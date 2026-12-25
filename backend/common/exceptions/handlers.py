@@ -3,7 +3,13 @@ import logging
 from rest_framework import status
 from rest_framework.views import exception_handler as drf_exception_handler
 
-from common.exceptions import ConflictError, DomainError, NotFoundError, ValidationError
+from common.exceptions import (
+    AuthenticationError,
+    ConflictError,
+    DomainError,
+    NotFoundError,
+    ValidationError,
+)
 from common.responses import error_response
 
 logger = logging.getLogger(__name__)
@@ -34,7 +40,9 @@ def _message_from_detail(detail, default: str) -> str:
 def api_exception_handler(exc, context):
     """Return every API error as {"error": True, "Message": ..., "data": []}."""
     if isinstance(exc, DomainError):
-        if isinstance(exc, NotFoundError):
+        if isinstance(exc, AuthenticationError):
+            status_code, default = status.HTTP_401_UNAUTHORIZED, "Authentication failed."
+        elif isinstance(exc, NotFoundError):
             status_code, default = status.HTTP_404_NOT_FOUND, "Not found."
         elif isinstance(exc, ConflictError):
             status_code, default = status.HTTP_409_CONFLICT, "Conflict."

@@ -1,3 +1,3 @@
-from .auth import LoginView, RefreshTokenView, VerifyTokenView
+from .auth import LoginView, RefreshTokenView, VerifyOTPView
 
-__all__ = ["LoginView", "RefreshTokenView", "VerifyTokenView"]
+__all__ = ["LoginView", "RefreshTokenView", "VerifyOTPView"]

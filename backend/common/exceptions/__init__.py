@@ -2,6 +2,10 @@ class DomainError(Exception):
     """Base class for domain/business-rule violations."""
 
 
+class AuthenticationError(DomainError):
+    """Authentication failed (invalid credentials, invalid/expired token, device mismatch)."""
+
+
 class NotFoundError(DomainError):
     """Requested resource does not exist."""
 
