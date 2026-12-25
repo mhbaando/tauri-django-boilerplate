@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OtpInput } from "../components/otp-input";
 import { login, verifyOtp } from "../api";
+import { isBlockedError } from "../errors";
 import { formatCountdown, useServerCountdown } from "../countdown";
 import { getDeviceMetadata } from "../device";
 import {
@@ -65,7 +66,12 @@ export function VerifyOtpPage() {
         error instanceof ApiError
           ? error.message
           : "Could not verify the code. Please try again.";
-      toastError("Verification failed", message);
+      if (isBlockedError(error)) {
+        toastError("Access blocked", message);
+        void navigate({ to: "/blocked", replace: true });
+      } else {
+        toastError("Verification failed", message);
+      }
     } finally {
       setVerifying(false);
     }
@@ -118,7 +124,12 @@ export function VerifyOtpPage() {
         error instanceof ApiError
           ? error.message
           : "Could not resend the code. Please try again.";
-      toastError("Could not resend code", message);
+      if (isBlockedError(error)) {
+        toastError("Access blocked", message);
+        void navigate({ to: "/blocked", replace: true });
+      } else {
+        toastError("Could not resend code", message);
+      }
     } finally {
       setResending(false);
     }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { confirmPasswordReset } from "../api";
+import { isBlockedError } from "../errors";
 import { OtpInput } from "../components/otp-input";
 import { PasswordInput } from "../components/password-input";
 import {
@@ -62,7 +63,12 @@ export function ResetPasswordPage() {
         resetError instanceof ApiError
           ? resetError.message
           : "Could not reset your password. Please try again.";
-      toastError("Password reset failed", message);
+      if (isBlockedError(resetError)) {
+        toastError("Access blocked", message);
+        void navigate({ to: "/blocked", replace: true });
+      } else {
+        toastError("Password reset failed", message);
+      }
     } finally {
       setSubmitting(false);
     }

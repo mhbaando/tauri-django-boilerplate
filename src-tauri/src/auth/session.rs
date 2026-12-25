@@ -23,6 +23,19 @@ struct RefreshResponse {
     refresh: String,
 }
 
+#[derive(Debug, Deserialize)]
+struct SessionStatusResponse {
+    authenticated: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BootStatus {
+    Blocked,
+    Unauthenticated,
+    Authenticated,
+}
+
 /// Owns secure token lifecycle and creates device-bound private clients.
 /// Tokens live only in the OS credential store; every request gets fresh
 /// device fingerprint headers from the central `ApiClient`.
@@ -133,7 +146,9 @@ impl AuthSession {
                 Ok(stored)
             }
             Err(error) => {
-                if matches!(error.status, Some(401 | 403)) {
+                let token_invalid = error.status == Some(401)
+                    || (error.status == Some(403) && !is_blocked_error(&error));
+                if token_invalid {
                     // Refresh token is no longer valid: clear it so the user signs in again.
                     let _ = self.store.clear(&tokens.device_id);
                 }
@@ -158,6 +173,79 @@ impl AuthSession {
             return Ok(tokens);
         }
         self.refresh_tokens(tokens).await
+    }
+
+    /// Splash bootstrap: block check + session validation + automatic refresh.
+    pub async fn bootstrap(&self) -> BootStatus {
+        match self.load_tokens() {
+            Ok(Some(_)) => self.bootstrap_with_tokens().await,
+            Ok(None) => self.check_public_access().await,
+            Err(_) => BootStatus::Unauthenticated,
+        }
+    }
+
+    async fn check_public_access(&self) -> BootStatus {
+        match self
+            .client
+            .get::<SessionStatusResponse>("/api/v1/auth/session/status/")
+            .await
+        {
+            Ok(response) if response.authenticated => BootStatus::Authenticated,
+            Ok(_) => BootStatus::Unauthenticated,
+            Err(error) if is_blocked_error(&error) => BootStatus::Blocked,
+            Err(_) => BootStatus::Unauthenticated,
+        }
+    }
+
+    async fn fetch_private_status(&self) -> Result<SessionStatusResponse, ApiError> {
+        self.get::<SessionStatusResponse>("/api/v1/auth/session/status/")
+            .await
+    }
+
+    async fn bootstrap_with_tokens(&self) -> BootStatus {
+        match self.ensure_tokens().await {
+            Ok(Some(_)) => {}
+            Ok(None) => return self.check_public_access().await,
+            Err(error) if is_blocked_error(&error) => return BootStatus::Blocked,
+            Err(_) => return BootStatus::Unauthenticated,
+        }
+
+        match self.fetch_private_status().await {
+            Ok(response) if response.authenticated => BootStatus::Authenticated,
+            Ok(_) => self.retry_with_forced_refresh().await,
+            Err(error) if is_blocked_error(&error) => BootStatus::Blocked,
+            Err(error) if is_token_auth_error(&error) => {
+                self.clear_local_tokens().await;
+                BootStatus::Unauthenticated
+            }
+            Err(_) => BootStatus::Unauthenticated,
+        }
+    }
+
+    async fn retry_with_forced_refresh(&self) -> BootStatus {
+        match self.refresh_now().await {
+            Ok(_) => match self.fetch_private_status().await {
+                Ok(response) if response.authenticated => BootStatus::Authenticated,
+                Ok(_) => {
+                    self.clear_local_tokens().await;
+                    BootStatus::Unauthenticated
+                }
+                Err(error) if is_blocked_error(&error) => BootStatus::Blocked,
+                Err(_) => BootStatus::Unauthenticated,
+            },
+            Err(error) if is_blocked_error(&error) => BootStatus::Blocked,
+            Err(_) => {
+                self.clear_local_tokens().await;
+                BootStatus::Unauthenticated
+            }
+        }
+    }
+
+    async fn clear_local_tokens(&self) {
+        let device_id = self.device_id();
+        if !device_id.is_empty() {
+            let _ = self.store.clear(&device_id);
+        }
     }
 
     pub async fn private_client(&self) -> Result<ApiClient, ApiError> {
@@ -265,6 +353,10 @@ impl AuthSession {
     }
 }
 
+fn is_blocked_error(error: &ApiError) -> bool {
+    error.status == Some(403) && error.message.trim().eq_ignore_ascii_case("Access denied.")
+}
+
 fn is_token_auth_error(error: &ApiError) -> bool {
     match error.status {
         Some(401) => true,
@@ -293,6 +385,16 @@ mod tests {
             json!([]),
         )));
         assert!(!is_token_auth_error(&ApiError::from_envelope(
+            403,
+            "You do not have permission to perform this action.",
+            json!([]),
+        )));
+        assert!(is_blocked_error(&ApiError::from_envelope(
+            403,
+            "Access denied.",
+            json!([]),
+        )));
+        assert!(!is_blocked_error(&ApiError::from_envelope(
             403,
             "You do not have permission to perform this action.",
             json!([]),

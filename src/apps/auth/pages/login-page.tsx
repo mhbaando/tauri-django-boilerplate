@@ -7,6 +7,7 @@ import { PasswordInput } from "../components/password-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { login } from "../api";
+import { isBlockedError } from "../errors";
 import { getDeviceMetadata } from "../device";
 import {
   clearPendingOtp,
@@ -99,7 +100,12 @@ export function LoginPage() {
         error instanceof ApiError
           ? error.message
           : "Could not sign in right now. Please try again.";
-      toastError("Sign in failed", message);
+      if (isBlockedError(error)) {
+        toastError("Access blocked", message);
+        void navigate({ to: "/blocked", replace: true });
+      } else {
+        toastError("Sign in failed", message);
+      }
     } finally {
       setSubmitting(false);
     }

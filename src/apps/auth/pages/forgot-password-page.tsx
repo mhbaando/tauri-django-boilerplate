@@ -1,10 +1,11 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, LoaderCircle, MailCheck } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { FormMessage } from "../components/form-message";
 import { requestPasswordReset } from "../api";
+import { isBlockedError } from "../errors";
 import { clearPendingPasswordResetEmail, savePendingPasswordResetEmail } from "../session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@ function validateEmail(email: string): string | undefined {
 
 export function ForgotPasswordPage() {
   usePageTitle("Forgot password");
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -47,7 +49,12 @@ export function ForgotPasswordPage() {
         requestError instanceof ApiError
           ? requestError.message
           : "Could not request a password reset. Please try again.";
-      toastError("Request failed", message);
+      if (isBlockedError(requestError)) {
+        toastError("Access blocked", message);
+        void navigate({ to: "/blocked", replace: true });
+      } else {
+        toastError("Request failed", message);
+      }
     } finally {
       setSubmitting(false);
     }

@@ -1,5 +1,6 @@
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri-command";
+import { hasSession } from "./session";
 
 import type { LoginResponse, VerifyOtpResponse } from "./types";
 
@@ -107,4 +108,18 @@ export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+
+export type BootStatus = "blocked" | "unauthenticated" | "authenticated";
+
+export type BootstrapResponse = {
+  status: BootStatus;
+};
+
+export async function bootstrapSession(): Promise<BootstrapResponse> {
+  if (isTauriRuntime()) {
+    return invokeCommand<BootstrapResponse>("app_bootstrap");
+  }
+  return { status: hasSession() ? "authenticated" : "unauthenticated" };
 }

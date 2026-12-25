@@ -42,3 +42,13 @@ export async function invokeCommand<T>(
     throw normalizeCommandError(error);
   }
 }
+
+export async function notifyAppReady(): Promise<void> {
+  if (!isTauriRuntime()) return;
+
+  try {
+    await invoke("app_ready");
+  } catch {
+    // Rust's splash safety timeout will reveal the main window as a fallback.
+  }
+}

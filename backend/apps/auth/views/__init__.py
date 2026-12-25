@@ -3,6 +3,7 @@ from .auth import (
     PasswordResetConfirmView,
     PasswordResetRequestView,
     RefreshTokenView,
+    SessionStatusView,
     VerifyOTPView,
 )
 
@@ -11,5 +12,6 @@ __all__ = [
     "PasswordResetConfirmView",
     "PasswordResetRequestView",
     "RefreshTokenView",
+    "SessionStatusView",
     "VerifyOTPView",
 ]

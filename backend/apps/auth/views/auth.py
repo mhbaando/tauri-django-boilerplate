@@ -12,6 +12,8 @@ from apps.auth.serializers.auth import (
 )
 from apps.auth.services.auth import login_with_password, verify_otp_and_issue_tokens
 from apps.auth.services.password_reset import confirm_password_reset, request_password_reset
+from apps.auth.services.tokens import authenticate_access_token
+from common.exceptions import AccessDeniedError, AuthenticationError
 from common.responses import success_response
 
 
@@ -108,3 +110,38 @@ class PasswordResetConfirmView(APIView):
             new_password=serializer.validated_data["new_password"],
         )
         return success_response({"reset": True})
+
+
+class SessionStatusView(APIView):
+    """Public device/session probe used during splash bootstrap.
+
+    Blocked devices/IPs are rejected with 403 ``Access denied.`` by BlocklistMiddleware
+    before this view runs. Invalid/expired tokens return 200 with authenticated=false;
+    blocked users raise AccessDeniedError so the client can show the blocked screen.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request, *args, **kwargs):
+        header = request.headers.get("Authorization", "")
+        if not header.startswith("Bearer "):
+            return success_response({"authenticated": False})
+
+        token = header.split(" ", 1)[1].strip()
+        try:
+            _, device, _ = authenticate_access_token(
+                token=token,
+                device_identifier=request.headers.get("X-Device-Id"),
+            )
+        except AuthenticationError:
+            return success_response({"authenticated": False})
+        except AccessDeniedError:
+            raise
+
+        return success_response(
+            {
+                "authenticated": True,
+                "device_id": device.device_id if device is not None else "",
+            }
+        )
