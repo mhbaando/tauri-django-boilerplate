@@ -57,13 +57,13 @@ export function TitleBarThemeSwitch() {
             aria-pressed={active}
             onClick={() => changeTheme(value)}
             className={cn(
-              "flex size-7 items-center justify-center rounded-full transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-95",
+              "flex size-8 items-center justify-center rounded-full transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-95",
               active
                 ? "bg-primary/12 text-primary shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--primary)_18%,transparent)]"
                 : "text-muted-foreground/80 hover:bg-muted/65 hover:text-foreground",
             )}
           >
-            <Icon size={13} strokeWidth={1.75} aria-hidden="true" />
+            <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
           </button>
         );
       })}
