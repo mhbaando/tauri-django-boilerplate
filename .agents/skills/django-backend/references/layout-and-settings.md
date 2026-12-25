@@ -1,0 +1,832 @@
+# Django Layout, Layering, Shared Building Blocks & Settings
+
+This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/` skeleton, `backend/apps/` package) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI; no Django apps have been created yet. Create app files following these rules, one layer at a time.
+
+## Top-Level Layout
+
+```text
+backend/
+├── manage.py
+├── entrypoint.py               # frozen sidecar entry: migrate + uvicorn ASGI
+├── pyproject.toml
+├── uv.lock
+├── backend.spec
+├── conftest.py                 # shared pytest fixtures
+├── .env.example
+├── config/                     # project configuration only
+│   ├── __init__.py
+│   ├── urls.py                 # admin + versioned API mounts (api/v1/, api/v2/, ...)
+│   ├── api/
+│   │   └── v1/urls.py          # /api/v1/ routes: SimpleJWT + app includes
+│   ├── asgi.py                 # ProtocolTypeRouter: http + websocket
+│   ├── routing.py              # root WebSocket URL patterns
+│   ├── wsgi.py
+│   └── settings/
+│       ├── __init__.py
+│       ├── base.py
+│       ├── dev.py
+│       └── prod.py
+├── common/                     # shared building blocks (NOT a domain app)
+│   ├── __init__.py
+│   ├── models/
+│   │   ├── __init__.py
+│   │   ├── mixins.py           # UUIDMixin, TimestampMixin, AuditUserMixin, SoftDeleteMixin
+│   │   ├── managers.py         # SoftDeleteQuerySet, SoftDeleteManager, AllObjectsManager
+│   │   └── base.py             # BaseModel (combines all mixins)
+│   ├── mixins/
+│   │   ├── __init__.py
+│   │   ├── models.py
+│   │   ├── serializers.py
+│   │   └── views.py
+│   ├── utils/
+│   │   ├── __init__.py
+│   │   ├── dates.py
+│   │   ├── strings.py
+│   │   └── http.py
+│   ├── exceptions/
+│   │   ├── __init__.py         # DomainError, NotFoundError, ConflictError, ValidationError
+│   │   └── handlers.py         # DRF exception handler
+│   ├── permissions/
+│   │   ├── __init__.py
+│   │   └── base.py
+│   ├── validators/
+│   │   ├── __init__.py
+│   │   └── common.py
+│   ├── filters.py
+│   ├── pagination.py
+│   └── constants.py
+└── apps/
+    ├── __init__.py
+    ├── core/                   # installed app: health + app-level auth helpers
+    └── <domain>/               # e.g. items/, orders/, customers/
+```
+
+## Domain App Layout (mandatory)
+
+Every domain app splits concerns into folders. Create all core layer folders; add optional folders only when the app needs them.
+
+```text
+apps/<domain>/
+├── __init__.py
+├── apps.py                     # AppConfig; name = "apps.<domain>"
+├── admin.py
+├── urls.py                     # DefaultRouter / urlpatterns for this app
+├── models/
+│   ├── __init__.py             # re-exports all models (required for Django discovery)
+│   └── <entity>.py
+├── selectors/
+│   ├── __init__.py
+│   └── <entity>.py             # reads: list_<entity>s, get_<entity>
+├── services/
+│   ├── __init__.py
+│   └── <entity>.py             # writes/use-cases: create/update/delete
+├── serializers/
+│   ├── __init__.py
+│   └── <entity>.py
+├── views/
+│   ├── __init__.py
+│   └── <entity>.py
+├── consumers/                  # optional: WebSocket consumers
+│   ├── __init__.py
+│   └── <entity>.py
+├── routing.py                  # optional: app WebSocket routes
+├── permissions/                # optional
+│   ├── __init__.py
+│   └── <entity>.py
+├── filters/                    # optional
+│   ├── __init__.py
+│   └── <entity>.py
+├── validators/                 # optional
+│   ├── __init__.py
+│   └── <entity>.py
+├── signals/                    # optional
+│   ├── __init__.py
+│   └── <entity>.py
+├── tasks/                      # optional
+│   ├── __init__.py
+│   └── <entity>.py
+├── migrations/
+│   └── __init__.py
+└── tests/
+    ├── __init__.py
+    ├── test_<entity>_selectors.py
+    ├── test_<entity>_services.py
+    ├── test_<entity>_api.py
+    └── test_<entity>_consumers.py   # if consumers exist
+```
+
+### File & package naming rules
+
+- **Singular entity file** inside each plural layer folder: `models/item.py`, `selectors/item.py`, `services/item.py`, `serializers/item.py`, `views/item.py`, `consumers/item.py`.
+- **One file, one job**: one entity per model/selector/service/serializer/view file; split further into a package if a layer grows (e.g., `services/item/create.py`, `services/item/update.py`) rather than mixing concerns.
+- **Layer `__init__.py` re-exports public symbols** so cross-app imports are stable:
+  ```python
+  # apps/items/services/__init__.py
+  from .item import create_item, delete_item, update_item
+  __all__ = ["create_item", "delete_item", "update_item"]
+  ```
+  Import from the package (`from apps.items.services import create_item`), not deep modules, in views/other layers.
+- **`models/__init__.py` must import every model class** — Django only discovers models via `app.models` (the package `__init__`). Forgetting this breaks migrations and admin.
+- **Tests mirror layers**: `test_<entity>_selectors.py`, `test_<entity>_services.py`, `test_<entity>_api.py`, `test_<entity>_consumers.py` (when consumers exist). Shared fixtures in `backend/conftest.py`.
+- **Absolute imports** (`from apps.items.models import Item`, `from common.models import BaseModel`); relative imports only inside a package re-export.
+
+## Layering Contract
+
+| Folder | Only job | Allowed imports | Forbidden |
+| --- | --- | --- | --- |
+| `models/` | Fields, relations, DB constraints/indexes, simple computed properties, `__str__` | `django.db.models`, `common.models`, `common.utils` | DRF, views, serializers, services, `request`, network/IO, orchestration |
+| `selectors/` | Read-only queries and filtering (`list_items`, `get_item`); `select_related`/`prefetch_related` | `models`, `filters`, `common.querysets` | Writes/saves, DRF request/response |
+| `services/` | Write use-cases (`create_item`, `update_item`, `delete_item`), business rules, `transaction.atomic`, domain errors | `models`, `selectors`, `validators`, `common.exceptions`, `common.utils` | DRF, `request`, `Response`, HTTP status codes |
+| `serializers/` | Input validation/shape, output representation | DRF, `models`, `validators` | Business logic, multi-step writes, ORM writes in `create`/`update` |
+| `views/` | HTTP boundary: permissions, serializer validation, call selector/service, return `Response` | `serializers`, `selectors`, `services`, `permissions`, `filters` | Direct ORM (`Model.objects...`), business rules, `.save()`/`.delete()` |
+| `consumers/` | WebSocket boundary: auth/accept, manage channel groups, call selector/service, send events | `selectors`, `services`, `serializers` (optional), Channels | Direct ORM writes, business rules, HTTP views, blocking/long work |
+| `permissions/` | DRF permission classes | DRF, `models` | Side effects, DB writes |
+| `filters/` | `django-filter` FilterSets mapping query params to querysets | `models`, DRF filters | Mutations |
+| `validators/` | Pure validation helpers | `common.validators`, stdlib | DB writes, DRF views |
+| `signals/` | Thin receivers; register in `apps.py.ready()` | `tasks`, `services` | Core business logic |
+| `tasks/` | Background job entrypoints calling services/selectors | `services`, `selectors` | Duplicated business logic |
+| `common/` | Reusable framework pieces: abstract models, mixins, pure utils, exceptions, shared permissions/validators, pagination | Django/stdlib | Domain models, imports from `apps/` |
+
+**Dependency direction (no cycles):**
+
+```text
+views / consumers ──► serializers
+  │                       │
+  ├──► services ──► models
+  │       │  └──► selectors ──► models
+  │       └──► validators / common.exceptions / common.utils
+  └──► selectors
+models ──► common.models / common.utils
+```
+
+If two apps need the same helper: pure helper → `common/utils/`; shared abstract model/mixin → `common/`; shared domain logic → new `core`/shared service, never import `apps.a` from `apps.b` internals (use its `services`/`selectors` public API if cross-domain coordination is required).
+
+## Layer Examples
+
+### `models/item.py`
+
+```python
+from django.db import models
+
+from common.models import BaseModel
+
+
+class Item(BaseModel):
+    name = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["name"])]
+
+    def __str__(self) -> str:
+        return self.name
+```
+
+```python
+# models/__init__.py
+from .item import Item
+
+__all__ = ["Item"]
+```
+
+### `selectors/item.py`
+
+```python
+from django.db.models import QuerySet
+from django.shortcuts import get_object_or_404
+
+from apps.items.models import Item
+
+
+def list_items(*, filters: dict | None = None) -> QuerySet[Item]:
+    queryset = Item.objects.all()
+    if name := (filters or {}).get("name"):
+        queryset = queryset.filter(name__icontains=name)
+    return queryset.order_by("-created_at")
+
+
+def get_item(*, pk) -> Item:
+    return get_object_or_404(Item, pk=pk)
+```
+
+### `services/item.py`
+
+```python
+from django.db import transaction
+
+from apps.items.models import Item
+from apps.items.validators.item import validate_item_name
+
+
+@transaction.atomic
+def create_item(*, name: str, description: str = "") -> Item:
+    validate_item_name(name)
+    return Item.objects.create(name=name.strip(), description=description)
+
+
+@transaction.atomic
+def update_item(*, item: Item, **data) -> Item:
+    if "name" in data:
+        validate_item_name(data["name"])
+        item.name = data["name"].strip()
+    if "description" in data:
+        item.description = data["description"]
+    item.full_clean()
+    item.save()
+    return item
+
+
+@transaction.atomic
+def delete_item(*, item: Item) -> None:
+    item.delete()
+```
+
+### `validators/item.py`
+
+```python
+from common.exceptions import ValidationError
+
+
+def validate_item_name(name: str) -> None:
+    if not name or not name.strip():
+        raise ValidationError("Item name cannot be blank.")
+    if len(name) > 255:
+        raise ValidationError("Item name must be at most 255 characters.")
+```
+
+(Use one exception convention consistently: raise `common.exceptions.ValidationError` in services/validators; never import DRF exceptions in services.)
+
+### `serializers/item.py`
+
+```python
+from rest_framework import serializers
+
+from apps.items.models import Item
+
+
+class ItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Item
+        fields = ["id", "name", "description", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+    def validate_name(self, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Name cannot be blank.")
+        return value
+```
+
+### `views/item.py`
+
+```python
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from apps.items.filters.item import ItemFilter
+from apps.items.serializers.item import ItemSerializer
+from apps.items.selectors.item import list_items
+from apps.items.services.item import create_item, delete_item, update_item
+
+
+class ItemViewSet(viewsets.ModelViewSet):
+    serializer_class = ItemSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_class = ItemFilter
+
+    def get_queryset(self):
+        return list_items(filters=self.request.query_params)
+
+    def perform_create(self, serializer):
+        serializer.instance = create_item(**serializer.validated_data)
+
+    def perform_update(self, serializer):
+        serializer.instance = update_item(
+            item=serializer.instance,
+            **serializer.validated_data,
+        )
+
+    def perform_destroy(self, instance):
+        delete_item(item=instance)
+```
+
+### `filters/item.py` (optional)
+
+```python
+import django_filters
+
+from apps.items.models import Item
+
+
+class ItemFilter(django_filters.FilterSet):
+    name = django_filters.CharFilter(field_name="name", lookup_expr="icontains")
+
+    class Meta:
+        model = Item
+        fields = ["name"]
+```
+
+### `urls.py`
+
+```python
+from rest_framework.routers import DefaultRouter
+
+from apps.items.views import ItemViewSet
+
+router = DefaultRouter()
+router.register("items", ItemViewSet, basename="item")
+urlpatterns = router.urls
+```
+
+### `config/urls.py` and `config/api/v1/urls.py`
+
+```python
+# config/urls.py
+from django.contrib import admin
+from django.urls import include, path, re_path
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    re_path(r"^api/(?P<version>v1)/", include("config.api.v1.urls")),
+]
+```
+
+```python
+# config/api/v1/urls.py
+from django.urls import include, path
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+    TokenVerifyView,
+)
+
+urlpatterns = [
+    path("auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
+    path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("auth/token/verify/", TokenVerifyView.as_view(), name="token_verify"),
+    # path("", include("apps.items.urls")),
+]
+```
+
+### API Versioning (mandatory)
+
+- All domain/auth routes live under `/api/v1/` (future `/api/v2/`, `/api/v3/`, …); never expose new domain endpoints unversioned.
+- `config/urls.py` mounts each API version with `re_path(r"^api/(?P<version>vN)/", include("config.api.vN.urls"))`; the named `version` param drives DRF `URLPathVersioning` (`request.version`) and `ALLOWED_VERSIONS` validation.
+- DRF settings in `base.py`: `DEFAULT_VERSIONING_CLASS="rest_framework.versioning.URLPathVersioning"`, `DEFAULT_VERSION="v1"`, `ALLOWED_VERSIONS=["v1"]`, `VERSION_PARAM="version"`.
+- **Adding v2**: create `config/api/v2/urls.py` (copy/adapt v1 routes), add `re_path(r"^api/(?P<version>v2)/", include("config.api.v2.urls"))` to `config/urls.py`, append `"v2"` to `ALLOWED_VERSIONS`. Keep v1 routes working; deprecate explicitly later.
+- **What changes per version**: URL wiring and, only when the contract breaks, version-specific serializers/views (e.g., subclass a v1 viewset with a v2 serializer). Keep `models`, `selectors`, `services` version-agnostic — business logic does not branch on API version.
+- Clients use `http://127.0.0.1:<port>/api/v1/...`; health liveness probe stays unversioned at `/api/health/`.
+
+### WebSocket consumer & routing (when the app exposes WebSockets)
+
+```python
+# apps/items/consumers/item.py
+from channels.generic.websocket import AsyncJsonWebsocketConsumer
+
+from apps.items.serializers.item import ItemSerializer
+from apps.items.selectors.item import list_items
+
+
+class ItemConsumer(AsyncJsonWebsocketConsumer):
+    async def connect(self):
+        await self.channel_layer.group_add("items:updates", self.channel_name)
+        await self.accept()
+        items = [ItemSerializer(item).data async for item in list_items().aiterator()]
+        await self.send_json({"type": "items.snapshot", "items": items})
+
+    async def disconnect(self, code):
+        await self.channel_layer.group_discard("items:updates", self.channel_name)
+
+    async def item_created(self, event):
+        await self.send_json({"type": "item.created", "item": event["item"]})
+```
+
+```python
+# apps/items/routing.py
+from django.urls import path
+
+from apps.items.consumers.item import ItemConsumer
+
+websocket_urlpatterns = [
+    path("ws/items/", ItemConsumer.as_asgi()),
+]
+```
+
+```python
+# config/routing.py
+from apps.items.routing import websocket_urlpatterns as items_ws
+
+websocket_urlpatterns = [*items_ws]
+```
+
+Keep consumers thin: auth/authorize, group membership, call `selectors`/`services`, send/receive JSON. Outbound group events are sent from services/views with `async_to_sync(channel_layer.group_send)("items:updates", {"type": "item.created", "item": data})`; name groups with an app prefix.
+
+### `apps/<domain>/apps.py` (signals hook)
+
+```python
+from django.apps import AppConfig
+
+
+class ItemsConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "apps.items"
+
+    def ready(self) -> None:
+        from apps.items import signals  # noqa: F401  (only if signals exist)
+```
+
+## Shared Building Blocks (`backend/common/`)
+
+### `common/models/` (implemented)
+
+Every concrete domain model inherits `BaseModel` from `common.models`; never redeclare these fields in app models.
+
+| File | Contents |
+| --- | --- |
+| `mixins.py` | `UUIDMixin` (UUID pk `id`), `TimestampMixin` (`created_at`, `updated_at`), `AuditUserMixin` (`created_by`, `updated_by` nullable FKs), `SoftDeleteMixin` (`deleted_at`, managers, `is_deleted`, soft `delete()`, `restore()`, `hard_delete()`) |
+| `managers.py` | `SoftDeleteQuerySet` (`alive()`, `deleted()`, soft `delete()`, `restore()`, `hard_delete()`), `SoftDeleteManager` (default; excludes soft-deleted, plus `with_deleted()`, `only_deleted()`), `AllObjectsManager` (unfiltered) |
+| `base.py` | `BaseModel(UUIDMixin, TimestampMixin, AuditUserMixin, SoftDeleteMixin)`; `Meta.abstract=True`, `default_manager_name="objects"`, `base_manager_name="all_objects"` |
+
+Usage rules:
+
+- `Model.objects` → alive rows only (soft-deleted hidden). Default for selectors/views/API.
+- `Model.all_objects` → all rows (admin, audit, restore, FK integrity).
+- Soft delete: `instance.delete()` sets `deleted_at` and returns `(1, {label: 1})`; `instance.restore()` clears it; `instance.hard_delete()` permanently removes.
+- Bulk: `Model.objects.filter(...).delete()` soft-deletes; `.hard_delete()` permanently deletes; `.restore()` restores; `Model.all_objects.deleted()` lists deleted rows.
+- Audit fields: `created_by` / `updated_by` are nullable FKs to `AUTH_USER_MODEL` (`SET_NULL`), `editable=False`; services set them explicitly (`created_by=user`, `updated_by=user`). Serializers must not accept them from clients.
+- `created_at`/`updated_at` are `editable=False`; `updated_at` refreshes on soft delete/restore.
+
+### `common/mixins/`
+
+- `views.py`: e.g., `ActionSerializerMixin` (pick serializer class by `self.action`).
+- `serializers.py`: reusable validation/representation mixins.
+- `models.py`: reusable model behavior that doesn't need fields.
+- Only move a mixin here once it is used (or clearly will be used) by ≥2 apps. Don't build an abstraction bazaar.
+
+### `common/utils/`
+
+- Pure functions grouped by topic (`dates.py`, `strings.py`, `http.py`).
+- No Django model imports, no DB access, no DRF imports, no business rules.
+- If a helper is used by one app only, keep it in that app (`validators/` or the service module).
+
+### `common/exceptions/`
+
+```python
+# common/exceptions/__init__.py
+class DomainError(Exception):
+    """Base for business-rule violations."""
+
+
+class NotFoundError(DomainError):
+    pass
+
+
+class ConflictError(DomainError):
+    pass
+
+
+class ValidationError(DomainError):
+    pass
+```
+
+`common/exceptions/handlers.py` maps `NotFoundError → 404`, `ValidationError → 400`, `ConflictError → 409`, unknown `DomainError → 400`, and delegates everything else to DRF's default handler. Register:
+
+```python
+REST_FRAMEWORK = {
+    "EXCEPTION_HANDLER": "common.exceptions.handlers.api_exception_handler",
+    ...
+}
+```
+
+`common/pagination.py`: `DefaultPagination` with `page_size_query_param` if needed. `common/permissions/base.py`: shared permissions (e.g., `IsAppAuthenticated`, `IsOwner`, `ReadOnly`). `common/constants.py`: project-wide constants/choices only.
+
+### `apps/core/`
+
+Installed app for app-level shared functionality:
+- `views/health.py` — public `GET /api/health/` → `{"status": "ok"}` (`@api_view`, `authentication_classes([])`, `permission_classes([AllowAny])`).
+- Custom token serializers/views (if custom JWT claims are needed) live here or in `common/` — not inside `config/api/v1/urls.py`.
+- DRF's default auth is `rest_framework_simplejwt.authentication.JWTAuthentication`; JWT wiring is already in `config/api/v1/urls.py` and `config/settings/base.py`.
+
+## Settings Split (scaffolded)
+
+`config/settings/` is a package: `base.py` holds shared settings; `dev.py` and `prod.py` override per environment. `manage.py` defaults to `config.settings.dev`; `wsgi.py`/`asgi.py` default to `config.settings.prod`. Environment variables are loaded from `backend/.env` by `python-dotenv` in `base.py` (`load_dotenv(BASE_DIR / ".env")`).
+
+### Environment variables (`.env`, gitignored; see `.env.example`)
+
+| Variable | Purpose | Dev value |
+| --- | --- | --- |
+| `DJANGO_SETTINGS_MODULE` | Settings module | `config.settings.dev` |
+| `DJANGO_SECRET_KEY` | Django secret key (quote values containing `#` or `$`) | generated random value |
+| `DJANGO_DEBUG` | Debug flag | `True` |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated allowed hosts | `127.0.0.1,localhost` |
+| `DJANGO_CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins | `http://localhost:1420,http://127.0.0.1:1420` |
+| `POSTGRES_DB` | PostgreSQL database name | `tauri_django_boilerplate` |
+| `POSTGRES_USER` | PostgreSQL user | `postgres` |
+| `POSTGRES_PASSWORD` | PostgreSQL password | local secret (never commit `.env`) |
+| `POSTGRES_HOST` | PostgreSQL host | `127.0.0.1` |
+| `POSTGRES_PORT` | PostgreSQL port | `5432` |
+| `REDIS_URL` | Redis URL (Django cache + Channels channel layer) | `redis://127.0.0.1:6379/0` |
+
+`.env.example` contains placeholders only; `.env` is gitignored.
+
+### `config/settings/base.py` (actual scaffold)
+
+```python
+import os
+from datetime import timedelta
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent  # backend/
+load_dotenv(BASE_DIR / ".env")
+
+
+def env_bool(name: str, default: bool = False) -> bool:
+    return os.environ.get(name, str(default)).lower() in {"1", "true", "yes", "on"}
+
+
+def env_list(name: str) -> list[str]:
+    return [item.strip() for item in os.environ.get(name, "").split(",") if item.strip()]
+
+
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "unsafe-dev-only-key")
+DEBUG = env_bool("DJANGO_DEBUG", False)
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS") or ["127.0.0.1", "localhost"]
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "channels",
+    "rest_framework",
+    "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
+    "corsheaders",
+    "django_filters",
+    # Add domain apps from apps/ here (e.g. "apps.core").
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("POSTGRES_DB", "tauri_django_boilerplate"),
+        "USER": os.environ.get("POSTGRES_USER", "postgres"),
+        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
+        "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
+        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        "CONN_MAX_AGE": 60,
+    }
+}
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.URLPathVersioning",
+    "DEFAULT_VERSION": "v1",
+    "ALLOWED_VERSIONS": ["v1"],
+    "VERSION_PARAM": "version",
+}
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "UPDATE_LAST_LOGIN": True,
+    "ALGORITHM": "HS256",
+    "AUTH_HEADER_TYPES": ("Bearer",),
+    "USER_ID_FIELD": "id",
+    "USER_ID_CLAIM": "user_id",
+    "AUTH_TOKEN_CLASSES": ("rest_framework_simplejwt.tokens.AccessToken",),
+}
+
+CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS")
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
+CORS_ALLOW_CREDENTIALS = False
+
+REDIS_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_URL,
+    }
+}
+
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {"hosts": [REDIS_URL]},
+    }
+}
+```
+
+Also present from `startproject`: `TEMPLATES`, `AUTH_PASSWORD_VALIDATORS`, `LANGUAGE_CODE`, `TIME_ZONE`, `USE_I18N`, `USE_TZ`, `STATIC_URL`, `DEFAULT_AUTO_FIELD`.
+
+### `config/settings/dev.py` (actual scaffold)
+
+```python
+import os
+
+from .base import *  # noqa: F403
+
+DEBUG = True
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or "django-insecure-dev-only-key"
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS") or ["127.0.0.1", "localhost"]  # noqa: F405
+
+CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS") or [  # noqa: F405
+    "http://localhost:1420",
+    "http://127.0.0.1:1420",
+]
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
+
+REST_FRAMEWORK = {
+    **REST_FRAMEWORK,  # noqa: F405
+    "DEFAULT_RENDERER_CLASSES": [
+        "rest_framework.renderers.JSONRenderer",
+        "rest_framework.renderers.BrowsableAPIRenderer",
+    ],
+}
+```
+
+### `config/settings/prod.py` (actual scaffold)
+
+```python
+import os
+
+from .base import *  # noqa: F403
+
+DEBUG = False
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]  # fail fast if missing
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS") or ["127.0.0.1", "localhost"]  # noqa: F405
+
+CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS") or [  # noqa: F405
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+]
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
+STATIC_ROOT = BASE_DIR / "staticfiles"  # noqa: F405
+
+REST_FRAMEWORK = {
+    **REST_FRAMEWORK,  # noqa: F405
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+}
+```
+
+### PostgreSQL notes
+
+- Django 5.2 uses `django.db.backends.postgresql` with **psycopg 3** (`psycopg[binary]`).
+- Dev DB: `tauri_django_boilerplate` on `127.0.0.1:5432`; `.env` holds credentials and is gitignored.
+- Packaged sidecar: PostgreSQL connection env vars are passed by Rust; there is no SQLite fallback. If the packaged app needs an embedded DB later, treat that as an explicit architecture change and update the docs.
+- Tests use a PostgreSQL test database (pytest-django creates/drops `test_<POSTGRES_DB>`), so the DB user needs `CREATEDB` privileges.
+- Run migrations in the frozen `entrypoint.py` against the configured PostgreSQL database.
+- Redis is a separate service (local dev: `redis://127.0.0.1:6379/0`; packaged: pass `REDIS_URL`). Both `CACHES` and `CHANNEL_LAYERS` point at it; channel-layer round-trip check: `uv run python -c "import asyncio; ..."` or use Django shell with `channels.layers.get_channel_layer()`.
+
+## ASGI / Uvicorn / Redis
+
+- `settings/base.py` sets `ASGI_APPLICATION = "config.asgi.application"`, `CHANNEL_LAYERS` (channels_redis), and `CACHES` (Django Redis cache) from `REDIS_URL`.
+- `config/asgi.py` is a `ProtocolTypeRouter` with `http` and `websocket` branches; WebSockets use `AllowedHostsOriginValidator(AuthMiddlewareStack(URLRouter(websocket_urlpatterns)))` where `websocket_urlpatterns` comes from `config/routing.py`.
+- Run dev server (ASGI, HTTP + WebSockets):
+
+  ```bash
+  cd backend
+  redis-cli ping   # expect PONG
+  uv run uvicorn config.asgi:application --env-file .env --reload --host 127.0.0.1 --port 8000
+  ```
+
+- `--env-file .env` loads `DJANGO_SETTINGS_MODULE=config.settings.dev` before `config/asgi.py` runs; without it, `asgi.py` defaults to `config.settings.prod`.
+- Do **not** use `manage.py runserver` for WebSockets in this setup (daphne is intentionally not installed); uvicorn serves `config.asgi:application`.
+- Production/frozen entrypoint runs `uvicorn.run(application, host="127.0.0.1", port=port)` (no `--reload`, no workers) after migrations; Redis must be reachable at `REDIS_URL` for the channel layer/cache to work.
+- Health check: `GET http://127.0.0.1:<port>/api/health/` → `{"status": "ok"}` (implemented in `apps/core/views/health.py` once apps are created).
+
+## Tauri Webview Origins
+
+| Platform | Origin |
+| --- | --- |
+| macOS / Linux packaged | `tauri://localhost` |
+| Windows packaged | `http://tauri.localhost` |
+| Android packaged | `https://tauri.localhost` |
+| Vite dev (default Tauri port) | `http://localhost:1420` |
+
+Confirm `build.devUrl` in `tauri.conf.json` matches the dev origin you allow. If `django-cors-headers` does not match the custom scheme, add `CORS_ALLOWED_ORIGIN_REGEXES = [r"^tauri://localhost$"]`.
+
+## REST Framework + JWT (scaffolded)
+
+`djangorestframework-simplejwt` is installed and configured. DRF defaults:
+
+- `DEFAULT_AUTHENTICATION_CLASSES = ["rest_framework_simplejwt.authentication.JWTAuthentication"]`
+- `DEFAULT_PERMISSION_CLASSES = ["rest_framework.permissions.IsAuthenticated"]`
+- `SIMPLE_JWT` in `config/settings/base.py`: access 15 min, refresh 7 days, refresh rotation, blacklist after rotation, `UPDATE_LAST_LOGIN=True`, `AUTH_HEADER_TYPES=("Bearer",)`.
+- `rest_framework_simplejwt` and `rest_framework_simplejwt.token_blacklist` are in `INSTALLED_APPS`; blacklist migrations are applied.
+
+`config/api/v1/urls.py` (mounted at `/api/v1/` by `config/urls.py`):
+
+```python
+from django.urls import path
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+    TokenVerifyView,
+)
+
+urlpatterns = [
+    path("auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
+    path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("auth/token/verify/", TokenVerifyView.as_view(), name="token_verify"),
+]
+```
+
+| Endpoint | Method | Body | Response |
+| --- | --- | --- | --- |
+| `/api/v1/auth/token/` | POST | `{"username", "password"}` | `{"access", "refresh"}` |
+| `/api/v1/auth/token/refresh/` | POST | `{"refresh"}` | `{"access", "refresh"}` (rotated) |
+| `/api/v1/auth/token/verify/` | POST | `{"token"}` | `200` or `401` |
+
+Client usage:
+
+```http
+Authorization: Bearer <access_token>
+```
+
+Custom claims (only if needed): subclass `TokenObtainPairSerializer`, add claims in `get_token()`, and point a `TokenObtainPairView` subclass at it in `config/api/v1/urls.py`. Keep the serializer/view in `apps/core/` or `common/`.
+
+- Token views set their own `authentication_classes`/`permission_classes` so login/refresh work despite global `IsAuthenticated`.
+- `rest_framework_simplejwt.token_blacklist` must stay in `INSTALLED_APPS` + migrated when `BLACKLIST_AFTER_ROTATION=True`.
+- JWT signing uses Django `SECRET_KEY` (no separate env needed). Rotating `SECRET_KEY` invalidates all outstanding tokens.
+- `DJANGO_AUTH_TOKEN` is an optional local sidecar handshake token, not API auth; DRF/JWT is the primary auth.
+
+## pyproject.toml (actual scaffold)
+
+```toml
+[project]
+name = "backend"
+version = "0.1.0"
+description = "Django REST backend for the Tauri + Django boilerplate"
+requires-python = ">=3.14"
+dependencies = [
+    "channels>=4.3.2",
+    "channels-redis>=4.3.0",
+    "django==5.2.20",
+    "django-cors-headers>=4.9.0",
+    "django-filter>=26.2",
+    "djangorestframework>=3.18.3",
+    "djangorestframework-simplejwt>=5.5.1",
+    "psycopg[binary]>=3.3.11",
+    "python-dotenv>=1.2.4",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.dev"
+pythonpath = ["."]
+testpaths = ["apps", "common"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "DJ"]
+
+[tool.ruff.lint.per-file-ignores]
+"config/settings/*.py" = ["F403", "F405"]
+```
+
+When PyInstaller packaging starts, add `pyinstaller` to the dev dependency group. No apps are created yet — `apps/` only contains `__init__.py`.

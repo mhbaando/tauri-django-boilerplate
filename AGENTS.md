@@ -1,0 +1,186 @@
+# AGENTS.md — Tauri + Rust + Django Boilerplate
+
+Reusable desktop-app boilerplate: **Tauri v2 (Rust)** desktop shell + **Vite frontend** + **Django REST backend** (Python) with PostgreSQL, Redis, Django Channels (WebSockets) served by uvicorn (ASGI), bundled as a Tauri sidecar.
+
+## Current Status
+
+Scaffolded so far:
+- **Backend**: Django 5.2.20 + DRF + SimpleJWT in `backend/` (`uv`, PostgreSQL via psycopg 3, Redis cache + Channels channel layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, settings split `config/settings/{base,dev,prod}.py`, `.env` loaded with python-dotenv, empty `common/` and `apps/` package skeletons). **No Django apps created yet.**
+- **Frontend / Tauri**: not scaffolded yet.
+
+Until a path exists on disk, treat the layout and commands below as the **target contract**. Do not introduce an alternative layout without updating this file first.
+
+## Target Repository Layout
+
+```text
+tauri-django-boilerplate/
+├── AGENTS.md
+├── README.md
+├── .env.example
+├── .gitignore
+├── .editorconfig
+├── package.json                  # frontend + Tauri CLI scripts
+├── vite.config.ts
+├── tsconfig.json
+├── index.html
+├── src/                          # frontend source (React + TypeScript)
+│   ├── main.tsx
+│   ├── App.tsx
+│   └── lib/
+│       ├── tauri.ts              # typed invoke() wrappers
+│       └── api.ts                # HTTP client for the Django API
+├── src-tauri/                    # Tauri v2 + Rust crate
+│   ├── Cargo.toml
+│   ├── build.rs
+│   ├── tauri.conf.json
+│   ├── capabilities/             # permissions/capabilities JSON
+│   ├── icons/
+│   ├── binaries/                 # generated sidecars (gitignored)
+│   └── src/
+│       ├── main.rs               # entry point only, calls lib::run()
+│       ├── lib.rs                # builder, plugins, setup, handlers
+│       ├── commands/             # #[tauri::command] handlers
+│       ├── backend/              # Django sidecar lifecycle manager
+│       ├── error.rs
+│       └── state.rs
+├── backend/                      # Django REST backend (layered folders per app)
+│   ├── manage.py
+│   ├── entrypoint.py             # frozen sidecar entry: migrate + uvicorn ASGI
+│   ├── pyproject.toml
+│   ├── uv.lock
+│   ├── backend.spec
+│   ├── config/                   # project configuration only
+│   │   ├── urls.py               # admin + versioned API mounts (api/v1/, api/v2/, ...)
+│   │   ├── api/
+│   │   │   └── v1/urls.py        # /api/v1/ routes: SimpleJWT + app includes
+│   │   ├── asgi.py               # ProtocolTypeRouter: http + websocket
+│   │   ├── wsgi.py
+│   │   ├── routing.py            # root WebSocket URL patterns
+│   │   └── settings/
+│   │       ├── base.py
+│   │       ├── dev.py
+│   │       └── prod.py
+│   ├── common/                   # shared building blocks (not a domain app)
+│   │   ├── models/               # BaseModel + mixins/managers: UUID, timestamps, audit users, soft delete
+│   │   ├── mixins/               # reusable model/serializer/view mixins
+│   │   ├── utils/                # pure helper functions (no business logic)
+│   │   ├── exceptions/           # domain errors + DRF exception handler
+│   │   ├── permissions/          # shared DRF permissions
+│   │   └── validators/           # shared validators
+│   └── apps/                     # domain Django apps
+│       ├── core/                 # health endpoint + app-level auth helpers
+│       └── <domain>/             # e.g. items/
+│           ├── apps.py
+│           ├── urls.py
+│           ├── admin.py
+│           ├── models/           # schema: fields, relations, constraints, properties
+│           ├── selectors/        # read-only queries (list/get/filter)
+│           ├── services/         # write use-cases; transactions; no DRF imports
+│           ├── serializers/      # input validation + output representation
+│           ├── views/            # thin HTTP layer; calls selectors/services
+│           ├── permissions/      # app-specific permissions
+│           ├── filters/          # query-param FilterSets
+│           ├── validators/       # app-specific validation helpers
+│           ├── consumers/        # optional: Channels WebSocket consumers
+│           ├── signals/          # optional; register in apps.py ready()
+│           ├── tasks/            # optional background tasks
+│           ├── routing.py        # optional: app WebSocket routes
+│           ├── migrations/
+│           └── tests/            # test_<entity>_selectors/services/api.py
+├── scripts/
+│   ├── dev-backend.sh            # run Django dev server
+│   ├── build-sidecar.sh          # PyInstaller + target-triple copy
+│   └── dev.sh                    # Django dev + tauri dev
+├── docs/agents/
+│   ├── tauri-rust.md
+│   └── django-backend.md
+└── .agents/skills/               # project skills (Pi / Agent Skills)
+    ├── tauri-rust/SKILL.md
+    └── django-backend/SKILL.md
+```
+
+## Architecture Contract
+
+- **Frontend ↔ Rust**: Tauri `invoke()` commands and events. Rust owns OS-level work.
+- **Frontend ↔ Django**: plain HTTP to `http://127.0.0.1:<port>` with `/api/v1/` prefix (versioned API: `/api/v1/`, future `/api/v2/`).
+- **Rust owns Django's lifecycle**: spawn the packaged sidecar in production, wait for health, kill it on app exit. The frontend never spawns processes.
+- **Dev mode**: Django runs separately on `127.0.0.1:8000` under uvicorn (via `scripts/dev-backend.sh` or `scripts/dev.sh`); Tauri dev connects to it without spawning a sidecar.
+- **Production**: Django is frozen with PyInstaller and shipped via `bundle.externalBin`, served by **uvicorn (ASGI)**. Rust chooses a free loopback port, passes runtime config via environment variables, and polls `/api/health/`.
+- **WebSockets**: Django Channels + `channels_redis` Redis channel layer; clients connect to `ws://127.0.0.1:<port>/ws/...`. Consumers stay thin and call `services`/`selectors`.
+- **Loopback only**: Django must bind `127.0.0.1`, never `0.0.0.0`.
+- **Database**: PostgreSQL (psycopg 3), configured by `POSTGRES_*` env vars. Dev reads them from `backend/.env`; packaged builds receive them from Rust. Generated secrets live in the Tauri app data directory — never inside the app bundle or repo.
+- **Redis**: Django cache + Channels channel layer, configured by `REDIS_URL` (`redis://127.0.0.1:6379/0` in dev).
+- **API**: JSON only in production. **URL-path versioned**: all domain/auth routes live under `/api/v1/` (mounted in `config/urls.py` via `re_path(r"^api/(?P<version>v1)/", include("config.api.v1.urls"))`); DRF uses `URLPathVersioning` (`DEFAULT_VERSION="v1"`, `ALLOWED_VERSIONS=["v1"]`). Future versions add `config/api/v2/urls.py`, a matching mount, and `"v2"` in `ALLOWED_VERSIONS`. DRF defaults: SimpleJWT `JWTAuthentication` + `IsAuthenticated`. JWT endpoints in `config/api/v1/urls.py`: `POST /api/v1/auth/token/` (obtain access + refresh), `POST /api/v1/auth/token/refresh/` (rotates + blacklists old refresh), `POST /api/v1/auth/token/verify/`. The only unversioned operational endpoint is the sidecar liveness probe `GET /api/health/` → `{"status": "ok"}` (public).
+- **Tauri origins** for CORS/CSRF: `tauri://localhost` (macOS/Linux), `http://tauri.localhost` (Windows), `https://tauri.localhost`, plus the Vite dev origin (`http://localhost:1420`).
+
+Environment variables passed by Rust to Django (target contract):
+
+| Variable | Purpose |
+| --- | --- |
+| `DJANGO_PORT` | Loopback port chosen by Rust |
+| `DJANGO_SETTINGS_MODULE` | `config.settings.prod` in packaged builds |
+| `POSTGRES_DB` | PostgreSQL database name |
+| `POSTGRES_USER` | PostgreSQL user |
+| `POSTGRES_PASSWORD` | PostgreSQL password |
+| `POSTGRES_HOST` | PostgreSQL host |
+| `POSTGRES_PORT` | PostgreSQL port |
+| `REDIS_URL` | Redis URL for cache + Channels channel layer |
+| `DJANGO_SECRET_KEY` | Generated/persisted per install |
+| `DJANGO_DEBUG` | `False` in packaged builds |
+| `DJANGO_CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins |
+| `DJANGO_AUTH_TOKEN` | Optional local sidecar token (separate from JWT; JWT signing uses `DJANGO_SECRET_KEY`) |
+
+## Commands
+
+```bash
+# Frontend (Bun is the default; keep the lockfile consistent)
+bun install
+bun run dev
+bun run build
+
+# Tauri
+bun tauri dev
+bun tauri build
+
+# Rust (from src-tauri/)
+cargo fmt --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test
+
+# Django (from backend/)
+uv sync
+uv run python manage.py check
+uv run uvicorn config.asgi:application --env-file .env --reload --host 127.0.0.1 --port 8000
+uv run python manage.py makemigrations
+uv run python manage.py migrate
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+
+# Sidecar packaging
+scripts/build-sidecar.sh
+```
+
+## Cross-Cutting Rules
+
+- **Never** bind Django to `0.0.0.0` or disable CORS/ALLOWED_HOSTS with `*`.
+- **Never** commit `.env`, PostgreSQL credentials, secrets, `src-tauri/binaries/*` (except `.gitkeep`), `src-tauri/target/`, `dist/`, `node_modules/`, `.venv/`, `__pycache__/`.
+- **Never** launch Django from the frontend via the shell plugin; use the Rust lifecycle manager.
+- Keep Tauri capabilities minimal. App commands are allowed by default; add plugin permissions only for the specific plugin commands used.
+- Keep Rust code in `src-tauri/src/lib.rs` modules; `main.rs` only calls `lib::run()`.
+- Keep Django settings split (`base`/`dev`/`prod`) and driven by environment variables.
+- **Common model base**: every concrete model inherits `common.models.BaseModel` — UUID `id`, `created_at`/`updated_at`, nullable `created_by`/`updated_by` audit FKs, and soft delete (`deleted_at`). Default manager `objects` hides soft-deleted rows; `all_objects` includes them; `objects.with_deleted()`, `objects.only_deleted()`; `.delete()` soft-deletes, `.restore()` restores, `.hard_delete()` permanently deletes. Audit fields are set by services (never by serializers/clients).
+- **Backend layering**: each domain app splits concerns into folders (`models/`, `selectors/`, `services/`, `serializers/`, `views/`, …). Views are thin; writes go through `services` (atomic), reads through `selectors`; serializers only validate/shape data; models hold schema + invariants. Shared building blocks (abstract models, mixins, utils, exceptions) live in `backend/common/`, never in an app. Package `__init__.py` files re-export the public API of each layer. Full rules: `.agents/skills/django-backend/references/layout-and-settings.md`.
+- **API versioning**: never add new domain routes outside `/api/v1/` (or the current version). New endpoints go in the current version's URL module; breaking changes create a new version (`config/api/v2/urls.py`) while keeping v1 working. Keep domain apps version-agnostic where possible; use version-specific serializers/views only when the contract changes. The `/api/health/` liveness probe stays unversioned for the Rust sidecar manager.
+- Any new dependency must be justified; prefer existing stack pieces over adding new frameworks/plugins.
+- Update this file and the relevant stack doc when conventions or paths change.
+
+## Agent Docs and Skills
+
+- **Tauri + Rust handbook**: `docs/agents/tauri-rust.md`
+- **Django backend handbook**: `docs/agents/django-backend.md`
+- **Skills** (project-local, auto-discovered):
+  - `.agents/skills/tauri-rust/SKILL.md` — Tauri v2/Rust tasks, commands, capabilities, sidecar lifecycle, packaging.
+  - `.agents/skills/django-backend/SKILL.md` — Django/DRF tasks, settings, migrations, tests, CORS/CSRF, PyInstaller packaging.
+
+Load the matching skill (or `/skill:tauri-rust`, `/skill:django-backend`) before working on that stack.

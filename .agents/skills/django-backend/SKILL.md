@@ -1,0 +1,241 @@
+---
+name: django-backend
+description: Use when working on the Django REST backend in this repository — app/module layout with separate models, views, services, serializers, selectors, consumers, permissions, filters, utils and mixins; models, DRF APIs, SimpleJWT auth, versioned APIs, URLs, migrations, settings and env config, CORS/CSRF for Tauri, Django Channels WebSockets, Redis channel layers/cache, uvicorn ASGI, pytest tests, ruff linting, or freezing the server as a PyInstaller sidecar.
+---
+
+# Django REST Backend
+
+Operational rules for `backend/`. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`config/settings/{base,dev,prod}.py`, PostgreSQL, Redis cache + Channels layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, `.env`, empty `common/` and `apps/` package skeletons); **no Django apps exist yet** — follow the required layered layout below exactly when creating them. Read `references/layout-and-settings.md` for the full layout, layering contract, shared `common/` building blocks and code examples; `references/drf-testing.md` for API/testing patterns; `references/packaging-sidecar.md` before changing the frozen entrypoint or runtime env contract.
+
+## Ground Rules
+
+- **Python 3.14+**, **Django 5.2.20 (pinned exactly — do not upgrade to 6.x)**, **Django REST Framework**, **djangorestframework-simplejwt 5.5.1**, managed with **uv** (`pyproject.toml` + `uv.lock`). Quality: **ruff** + **pytest-django**.
+- **Auth**: DRF defaults to `rest_framework_simplejwt.authentication.JWTAuthentication` + `IsAuthenticated`. JWT endpoints live in `config/api/v1/urls.py` (`/api/v1/auth/token/`, `/api/v1/auth/token/refresh/`, `/api/v1/auth/token/verify/`). `SIMPLE_JWT` is configured in `config/settings/base.py` (15-min access, 7-day refresh, refresh rotation + blacklist); `rest_framework_simplejwt.token_blacklist` is in `INSTALLED_APPS` and migrated. Clients send `Authorization: Bearer <access>`.
+- **API versioning**: all domain/auth routes live under `/api/v1/` (mounted in `config/urls.py` via `re_path(r"^api/(?P<version>v1)/", include("config.api.v1.urls"))`); DRF `URLPathVersioning` with `DEFAULT_VERSION="v1"`, `ALLOWED_VERSIONS=["v1"]`. New endpoints go in the current version module. Breaking changes add a new `config/api/v2/urls.py`, a matching mount, and `"v2"` in `ALLOWED_VERSIONS`; keep v1 working. Only `/api/health/` is unversioned (sidecar liveness probe).
+- **PostgreSQL** via psycopg 3 configured by `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`; `.env` is loaded by `python-dotenv` in `config/settings/base.py`. No SQLite fallback.
+- **ASGI + WebSockets**: served by **uvicorn** (`uvicorn[standard]`) with **Django Channels**; WebSockets use the `channels_redis` Redis channel layer. Redis (`REDIS_URL`, default `redis://127.0.0.1:6379/0`) backs both `CHANNEL_LAYERS` and Django `CACHES`. `config/asgi.py` is a `ProtocolTypeRouter` (`http` + `websocket`) reading routes from `config/routing.py`. Do not add daphne; dev runs uvicorn directly (`uv run uvicorn config.asgi:application --env-file .env --reload --host 127.0.0.1 --port 8000`).
+- Bind `127.0.0.1` only. Never `0.0.0.0`, never `ALLOWED_HOSTS = ["*"]`.
+- Settings package `config/settings/` split into `base.py`, `dev.py`, `prod.py`. All environment-specific or secret values come from env vars.
+- Domain apps live under `backend/apps/<domain>/`; app-level shared functionality (health, app-level auth helpers) in `backend/apps/core/`. JWT wiring lives in `config/api/v1/urls.py` + `config/settings/base.py`.
+- **Required layer folders in every domain app:** `models/`, `selectors/`, `services/`, `serializers/`, `views/`. Add `permissions/`, `filters/`, `validators/`, `consumers/`, `signals/`, `tasks/` only when needed. Apps with WebSocket consumers add `apps/<domain>/routing.py` (route list) included in `config/routing.py`. Never dump layers into a single flat `models.py`/`views.py` once the app grows; use package folders from the start.
+- **Shared building blocks** (abstract base models, reusable mixins, pure utils, domain exceptions, shared permissions/validators) live in `backend/common/` — never inside a domain app.
+- **All concrete models inherit `common.models.BaseModel`**: UUID `id`, `created_at`/`updated_at`, nullable `created_by`/`updated_by` FKs, and soft delete (`deleted_at`, `is_deleted`). Default manager `objects` filters out soft-deleted rows; `all_objects` includes them; helpers: `objects.with_deleted()`, `objects.only_deleted()`, `all_objects.deleted()`, `.restore()`, `.delete()` (soft), `.hard_delete()` (permanent). Services set `created_by`/`updated_by`; selectors use `objects` (alive) unless audit/restore explicitly needs `all_objects`. Never redeclare these fields in app models.
+- **Subfolders by concern, not files by accident:** each file has one job (one entity/use-case group per file), singular entity filenames (`models/item.py`, `services/item.py`, `selectors/item.py`, `serializers/item.py`, `views/item.py`), tests mirror layers (`tests/test_item_services.py`, `tests/test_item_api.py`).
+- **Re-export pattern:** each layer's `__init__.py` re-exports its public symbols so imports stay clean and stable:
+  ```python
+  # apps/items/models/__init__.py
+  from .item import Item
+  __all__ = ["Item"]
+  ```
+  `models/__init__.py` must import every model file so Django registers them for migrations.
+- API under `/api/v1/` (versioned; future `/api/v2/`). Keep `GET /api/health/` unversioned, public, returning `{"status": "ok"}` (sidecar liveness probe).
+- Production is **JSON only** (no DRF browsable API, no Django admin dependency on static files unless explicitly packaged).
+- Django is a sidecar of Tauri: Rust passes `DJANGO_PORT`, `DJANGO_SECRET_KEY`, `DJANGO_SETTINGS_MODULE`, `DJANGO_CORS_ALLOWED_ORIGINS`, the `POSTGRES_*` connection vars, `REDIS_URL`, optional `DJANGO_AUTH_TOKEN`. JWT signing uses `DJANGO_SECRET_KEY`; keep it stable per install.
+- Migrations are committed. Never edit applied migrations; create new ones.
+- No secrets or `.env` in git (it holds the PostgreSQL password). `.env.example` documents variables only.
+
+## Layering Contract (Non-Negotiable)
+
+| Folder | Only job | May import | Must NOT |
+| --- | --- | --- | --- |
+| `models/` | Schema: fields, relations, constraints/indexes, simple properties | `common.models`, `common.utils` | Views, serializers, services, `request`, DRF; no I/O or orchestration |
+| `selectors/` | Read-only queries (`list_*`, `get_*`), filtering, `select_related`/`prefetch_related` | `models`, `filters`, `common.querysets` | Any writes/saves; DRF request/response |
+| `services/` | Write use-cases (`create_*`, `update_*`, `delete_*`), business rules, `transaction.atomic` | `models`, `selectors`, `validators`, `common.exceptions`, `common.utils` | DRF imports; returning HTTP responses; accepting `request` |
+| `serializers/` | Input validation/shape, output representation | `models`, `validators`, DRF serializers | Writes (`create`/`update` override with business logic), cross-entity orchestration |
+| `views/` | Thin HTTP layer: permissions, parse → call selector/service → serialize → respond | `serializers`, `selectors`, `services`, `permissions`, `filters` | Direct ORM queries, business logic, `Model.objects.create()` |
+| `consumers/` | Thin WebSocket layer: auth/accept, manage groups, call selector/service, send events | `selectors`, `services`, `serializers` (optional), Channels | Direct ORM writes, business rules, HTTP views, long blocking work |
+| `permissions/` | DRF permission classes | DRF, `models` | Side effects, DB writes |
+| `filters/` | `django-filter` FilterSets for query params | `models` | Mutations |
+| `validators/` | Reusable validation helpers/pure checks | `common.validators`, stdlib | DB writes, DRF views |
+| `signals/` | Thin receivers for cross-cutting side effects | `tasks`, `services` | Core business logic; prefer explicit service calls |
+| `tasks/` | Background job entrypoints | `services`, `selectors` | Business logic duplication |
+| `common/` | Abstract base models, mixins, pure utils, exceptions, shared permissions/pagination | Django/stdlib | Domain-specific models or logic; imports from `apps/` |
+| `config/` | Settings split, root URLs + versioned API modules (`api/v1/urls.py`, …), ASGI/Uvicorn + Channels routing, WSGI | `apps` wiring only | Domain logic |
+
+**Import direction:** `views/consumers → serializers/services/selectors`; `services → models/selectors/validators/utils/exceptions`; `selectors → models/filters`; `serializers → models/validators`; `models → common`. Never reverse these; avoid circular imports by keeping common helpers pure and lifting shared code into `common/`.
+
+## Repo Map (target)
+
+```text
+backend/
+├── manage.py
+├── entrypoint.py               # frozen sidecar entry: migrate + uvicorn ASGI
+├── pyproject.toml
+├── uv.lock
+├── backend.spec
+├── conftest.py
+├── .env.example
+├── config/
+│   ├── __init__.py
+│   ├── urls.py                 # admin + versioned API mounts (api/v1/, api/v2/, ...)
+│   ├── api/
+│   │   └── v1/urls.py          # /api/v1/ routes: SimpleJWT + app includes
+│   ├── asgi.py                 # ProtocolTypeRouter: http + websocket
+│   ├── routing.py              # root WebSocket URL patterns
+│   ├── wsgi.py
+│   └── settings/{base,dev,prod}.py
+├── common/                     # shared building blocks (not an installed app)
+│   ├── __init__.py
+│   ├── models/
+│   │   ├── __init__.py
+│   │   ├── mixins.py           # UUIDMixin, TimestampMixin, AuditUserMixin, SoftDeleteMixin
+│   │   ├── managers.py         # SoftDeleteQuerySet, SoftDeleteManager, AllObjectsManager
+│   │   └── base.py             # BaseModel (combines all mixins)
+│   ├── mixins/{__init__,models,serializers,views}.py
+│   ├── utils/{__init__,dates,strings,http}.py
+│   ├── exceptions/{__init__,handlers}.py
+│   ├── permissions/{__init__,base}.py
+│   ├── validators/{__init__,common}.py
+│   ├── filters.py
+│   ├── pagination.py
+│   └── constants.py
+└── apps/
+    ├── __init__.py
+    ├── core/                   # installed app: health + app-level auth helpers
+    │   ├── apps.py, urls.py
+    │   ├── models/, views/, serializers/, services/, selectors/
+    │   ├── permissions/, validators/
+    │   ├── migrations/, tests/
+    └── <domain>/               # e.g. items/
+        ├── __init__.py
+        ├── apps.py
+        ├── admin.py
+        ├── urls.py
+        ├── models/{__init__,<entity>}.py
+        ├── selectors/{__init__,<entity>}.py
+        ├── services/{__init__,<entity>}.py
+        ├── serializers/{__init__,<entity>}.py
+        ├── views/{__init__,<entity>}.py
+        ├── consumers/{__init__,<entity>}.py     # optional WebSocket consumers
+        ├── permissions/, filters/, validators/   # optional, when needed
+        ├── signals/, tasks/                      # optional, when needed
+        ├── routing.py                            # optional app WebSocket routes
+        ├── migrations/__init__.py
+        └── tests/
+            ├── __init__.py
+            ├── test_<entity>_selectors.py
+            ├── test_<entity>_services.py
+            ├── test_<entity>_api.py
+            └── test_<entity>_consumers.py        # if consumers exist
+```
+
+## Workflows
+
+### Add a Django app
+
+```bash
+cd backend
+uv run python manage.py startapp <name> apps/<name>
+```
+
+Then restructure into the required layer folders (`models/`, `selectors/`, `services/`, `serializers/`, `views/`, plus optional folders), create `__init__.py` re-exports, set `name = "apps.<name>"` in `apps.py`, add `"apps.<name>"` to `INSTALLED_APPS` in `config/settings/base.py`, and include `apps/<name>/urls.py` in `config/api/v1/urls.py` under `/api/v1/`. For WebSocket-capable apps, add `consumers/` and `routing.py`, then include its `websocket_urlpatterns` in `config/routing.py`.
+
+### Add an endpoint (read + write)
+
+1. **Model** in `models/<entity>.py`; re-export in `models/__init__.py`; run `makemigrations` + `migrate`.
+2. **Selector** in `selectors/<entity>.py` for reads; **service** in `services/<entity>.py` for writes (wrap in `transaction.atomic`; accept keyword-only args; raise `common.exceptions` domain errors; no DRF imports).
+3. **Serializer** in `serializers/<entity>.py` — validate shape, expose fields; no writes.
+4. **View** in `views/<entity>.py` — `ModelViewSet`/`APIView`; `get_queryset()` calls selector; `perform_create`/`perform_update`/`perform_destroy` call services; class-level `permission_classes` and `filterset_class`.
+5. **URLs** in `apps/<name>/urls.py` via `DefaultRouter`; include in `config/api/v1/urls.py` (mounted under `/api/v1/`).
+6. **Tests** per layer in `apps/<name>/tests/`; run `pytest` + `ruff`.
+
+Full code examples for every layer: `references/layout-and-settings.md`.
+
+### Shared building blocks (`common/`)
+
+- `common/models/`: abstract only — `mixins.py` (`UUIDMixin`, `TimestampMixin`, `AuditUserMixin`, `SoftDeleteMixin`), `managers.py` (`SoftDeleteQuerySet`, `SoftDeleteManager`, `AllObjectsManager`), `base.py` (`BaseModel` combining all). Every concrete app model inherits `BaseModel`; never define concrete/app models in `common/`.
+- `common/mixins/`: reusable mixins shared by ≥2 apps (e.g., `ActionSerializerMixin` for viewsets, filterset/queryset helpers). Don't over-abstract; app-specific behavior stays in the app.
+- `common/utils/`: pure helpers grouped by topic (`dates.py`, `strings.py`, `http.py`). No model imports, no business logic. A function used by one service stays in that app's `validators/` or service module.
+- `common/exceptions/`: `DomainError` base + `NotFoundError`, `ConflictError`, `ValidationError`; DRF `EXCEPTION_HANDLER` maps them to API responses.
+- `common/permissions/`, `common/pagination.py`, `common/filters.py`, `common/validators/`: shared DRF/base pieces.
+
+### Models & migrations
+
+```bash
+uv run python manage.py makemigrations
+uv run python manage.py migrate
+uv run python manage.py makemigrations --check --dry-run
+```
+
+Name migrations meaningfully (`-n add_status_field`). Test migrations against real data when altering tables.
+
+### CORS / CSRF for Tauri origins
+
+`django-cors-headers`, configured from `DJANGO_CORS_ALLOWED_ORIGINS` in settings. Dev origin: `http://localhost:1420`. Packaged Tauri origins: `tauri://localhost` (macOS/Linux), `http://tauri.localhost` (Windows), `https://tauri.localhost`. If the custom scheme fails, add `CORS_ALLOWED_ORIGIN_REGEXES = [r"^tauri://localhost$"]`. Details in `references/layout-and-settings.md`.
+
+### WebSocket feature (Channels)
+
+1. **Consumer** in `apps/<domain>/consumers/<entity>.py` — subclass `AsyncJsonWebsocketConsumer` (or `JsonWebsocketConsumer`); keep it thin: auth/authorize, join/leave namespaced groups, call `selectors`/`services` for data, push updates with `channel_layer.group_send`. No ORM writes or business logic inside the consumer.
+2. **App routing** in `apps/<domain>/routing.py`:
+   ```python
+   from django.urls import path
+   from apps.items.consumers.item import ItemConsumer
+
+   websocket_urlpatterns = [path("ws/items/", ItemConsumer.as_asgi())]
+   ```
+3. **Root routing** in `config/routing.py`: import and merge app route lists into `websocket_urlpatterns`.
+4. **Auth**: `AuthMiddlewareStack` is already wired in `config/asgi.py` (session auth). For JWT auth over WebSockets, read the JWT from the first message or query string and validate with `rest_framework_simplejwt.tokens.AccessToken(token)` (or a custom Channels auth middleware) — do not reuse the HTTP-only header flow blindly; reject invalid/expired tokens and scope channels per user/group.
+5. **Origins**: `AllowedHostsOriginValidator` validates Origin against `ALLOWED_HOSTS`. Tauri macOS/Linux `tauri://localhost` matches hostname `localhost`; Windows `http://tauri.localhost` requires `tauri.localhost` in `ALLOWED_HOSTS` or a custom Tauri-origin validator.
+6. **Tests**: `WebsocketCommunicator` from `channels.testing`; avoid `InMemoryChannelLayer` in prod (tests may override `CHANNEL_LAYERS` only if they do not require cross-process Redis behavior).
+
+### API Versioning
+
+- Routes are versioned by URL path: `/api/v1/...` now, `/api/v2/...` in the future. `config/urls.py` mounts each version with `re_path(r"^api/(?P<version>vN)/", include("config.api.vN.urls"))`; DRF `URLPathVersioning` exposes `request.version` and enforces `ALLOWED_VERSIONS`.
+- **New endpoint** → add to `config/api/v1/urls.py` (or the current version module); never create unversioned domain endpoints.
+- **Breaking change** → create `config/api/v2/urls.py`, mount it, add `"v2"` to `ALLOWED_VERSIONS`, and keep v1 working. Prefer keeping app `services`/`selectors`/`models` version-agnostic; version only the affected serializers/views/URL wiring.
+- **Health** `/api/health/` stays unversioned (sidecar liveness).
+
+### Auth (SimpleJWT)
+
+- **Endpoints** (already wired in `config/api/v1/urls.py`):
+  - `POST /api/v1/auth/token/` → `{username, password}` → `{access, refresh}`
+  - `POST /api/v1/auth/token/refresh/` → `{refresh}` → `{access, refresh}` (rotation enabled; old refresh is blacklisted)
+  - `POST /api/v1/auth/token/verify/` → `{token}` → `200` or `401`
+- **Client usage**: send `Authorization: Bearer <access>` on DRF requests. Access lifetime 15 min; refresh lifetime 7 days; refresh before expiry and store tokens securely.
+- **Config**: `SIMPLE_JWT` in `config/settings/base.py`; `rest_framework_simplejwt.token_blacklist` in `INSTALLED_APPS` and migrated; JWT signed with Django `SECRET_KEY` (rotating it invalidates all tokens).
+- **Custom claims**: subclass `TokenObtainPairSerializer`, set `token["extra"]`, wire a `TokenObtainPairView` subclass in `config/api/v1/urls.py`. Keep custom serializers/views in `apps/core/` or `common/`, not inline in urls.
+- **Public endpoints**: `/api/health/` uses `permission_classes([AllowAny])` and empty authentication. Login/token endpoints are intentionally unauthenticated (SimpleJWT views set their own permission/authentication classes).
+- **Sidecar token**: `DJANGO_AUTH_TOKEN` is optional and separate from JWT; use it only for local Rust↔Django handshake if needed (`secrets.compare_digest`). JWT is the primary API auth.
+- Always `DEBUG=False` in packaged builds; store `SECRET_KEY` per install.
+
+### Tests & lint
+
+```bash
+cd backend
+uv run pytest
+uv run pytest apps/<domain>/tests/test_<entity>_services.py -q
+uv run pytest apps/<domain>/tests/test_<entity>_api.py::test_create_<entity> -q
+uv run ruff check .
+uv run ruff format --check .
+```
+
+- `pytest-django` + DRF `APIClient`; mark DB tests `@pytest.mark.django_db`.
+- Test services directly (business rules, atomicity, error cases), selectors (filtering), views (status/auth/validation), and the JWT flow (obtain/verify/refresh/rotation/blacklist + 401 on bad credentials). Don't test DRF internals.
+- WebSocket consumers: `channels.testing.WebsocketCommunicator` (see `references/drf-testing.md`).
+
+### Frozen sidecar
+
+- Entrypoint: `backend/entrypoint.py` sets `DJANGO_SETTINGS_MODULE=config.settings.prod`, runs `django.setup()`, applies migrations non-interactively, serves with **uvicorn** (`uvicorn.run(application, host="127.0.0.1", port=port)`) on `127.0.0.1:$DJANGO_PORT` — HTTP + WebSockets through `config.asgi:application`. Redis must be reachable (local or remote `REDIS_URL`).
+- Build with PyInstaller (`scripts/build-sidecar.sh` in repo root) and copy to `src-tauri/binaries/backend-<target-triple>`.
+- Keep prod dependency set lean; verify the frozen binary runs standalone on each OS. Details in `references/packaging-sidecar.md`.
+
+## Common Pitfalls
+
+- Flat `models.py`/`views.py` with mixed responsibilities — use the layer folders and re-export via `__init__.py`.
+- Business logic in serializers or views (e.g., `serializer.save()` with custom `create()` doing multi-step writes) — move writes into `services/`.
+- ORM queries in views (`Model.objects.filter(...)` inside the view) — use `selectors/`.
+- Services importing DRF/`request` — keep services framework-agnostic; accept plain values/model instances.
+- Shared code dumped in one app and imported by another — move it to `common/`.
+- Forgetting `models/__init__.py` re-exports — Django misses models/migrations.
+- Forgetting `CORS_ALLOWED_ORIGINS` for the Tauri webview origin — dev works in browser, packaged app fails.
+- Serving with `manage.py runserver` or in production with reload — uvicorn does not serve WebSockets in this project unless running `config.asgi:application`; use uvicorn for dev and frozen entrypoint (never `--reload` in prod).
+- Using `InMemoryChannelLayer` or missing Redis — channel layer/cache must use `channels_redis` via `REDIS_URL`.
+- Blocking or heavy business logic inside a WebSocket consumer — delegate to services/selectors; keep consumers thin.
+- Forgetting WebSocket origin checks — `AllowedHostsOriginValidator` is wired in `config/asgi.py`; add Tauri Windows host `tauri.localhost` to `ALLOWED_HOSTS` or a custom validator if needed.
+- Running migrations only on the dev DB and not in the frozen entrypoint.
+- Hardcoding PostgreSQL credentials or committing `.env` — use `POSTGRES_*` env vars (`.env` dev-only, gitignored).
+- Switching DB engine silently — the project is PostgreSQL-only; treat any SQLite change as an explicit architecture decision and update docs.
+- `DEBUG=True` or a committed `SECRET_KEY` in a packaged build.
+- Missing hidden imports / package data in PyInstaller (especially `channels`, `channels_redis`, `uvicorn`) — always smoke-test the frozen binary.
+- JWT pitfalls: `BLACKLIST_AFTER_ROTATION` requires `rest_framework_simplejwt.token_blacklist` in `INSTALLED_APPS` + `migrate`; changing `SECRET_KEY` invalidates all tokens; don't put business logic in a custom token serializer; never override DRF permission classes to `AllowAny` globally.
+- Versioning pitfalls: adding unversioned routes outside `/api/v1/`; breaking v1 in place instead of adding v2; mounting a v2 URLconf without adding `"v2"` to `ALLOWED_VERSIONS` (DRF returns 404); hardcoding `/api/...` paths in clients/frontend instead of `/api/v1/...`.

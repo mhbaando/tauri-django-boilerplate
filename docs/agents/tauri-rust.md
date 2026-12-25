@@ -1,0 +1,112 @@
+# Agent Handbook — Tauri + Rust Shell
+
+Stack-specific guidance for coding agents working on the desktop shell. Repo-wide rules live in `AGENTS.md`; on-demand operational steps and code snippets live in `.agents/skills/tauri-rust/`.
+
+## Role in the Boilerplate
+
+The Tauri/Rust layer is the **trusted desktop host**:
+
+- Owns the app window, menus, tray, single-instance behavior, and OS integration.
+- Exposes typed commands/events to the frontend.
+- Owns the Django sidecar lifecycle: port allocation, secrets, database path, spawn, health check, logs, shutdown.
+- Keeps the frontend free of OS/process privileges.
+
+## Planned File Ownership
+
+| Path | Responsibility |
+| --- | --- |
+| `src-tauri/src/main.rs` | Desktop entry only; calls `app_lib::run()`. No business logic. |
+| `src-tauri/src/lib.rs` | Builder wiring: plugins, managed state, setup, `invoke_handler`, exit hook. |
+| `src-tauri/src/commands/` | `#[tauri::command]` handlers; thin, validated, typed. |
+| `src-tauri/src/backend/` | Sidecar manager: dev/prod decision, free port, env vars, spawn, health poll, shutdown. |
+| `src-tauri/src/error.rs` | `AppError` (`thiserror` + `Serialize`). |
+| `src-tauri/src/state.rs` | Shared state (`AppState`, backend handle/base URL). |
+| `src-tauri/tauri.conf.json` | Product config, window, CSP, bundle (`externalBin`, icons). |
+| `src-tauri/capabilities/default.json` | Narrow permissions for the main window. |
+| `src-tauri/build.rs` | `tauri_build::build()`; optional `AppManifest::commands` allowlist. |
+| `src-tauri/binaries/` | Generated sidecars (gitignored; `.gitkeep` only). |
+
+## Target Stack
+
+- Tauri v2 + Rust (edition 2021+), plugins: `tauri-plugin-shell` (sidecar), optionally `tauri-plugin-log`, `tauri-plugin-single-instance`, `tauri-plugin-opener`.
+- Frontend: Vite + React + TypeScript, Bun package manager, dev server `http://localhost:1420`.
+- Django sidecar: PyInstaller-frozen executable named `backend`.
+
+## Architecture Contract
+
+```text
+Frontend (React/TS)
+   │  invoke("...") / events        │  fetch("http://127.0.0.1:<port>/api/v1/...")
+   ▼                                ▼
+Rust/Tauri host  ──spawn/env/kill──►  Django sidecar (loopback only)
+```
+
+- Frontend receives the API base URL/token only via Rust commands or a `backend-ready` event.
+- Rust never proxies every API call through IPC; HTTP to loopback is the normal path.
+- Dev: external Django at `http://127.0.0.1:8000`.
+- Prod: Rust picks a free port, sets env vars (see `AGENTS.md`), spawns `backend`, polls `/api/health/`, emits ready.
+- On `RunEvent::Exit`, kill the child. Handle spawn failure with a visible error state, not a silent hang.
+
+## Conventions
+
+### Rust
+- No `unwrap()`/`expect()` in command or request paths.
+- Commands return `Result<T, AppError>` with serializable errors.
+- Do not mark `#[tauri::command]` fns `pub`.
+- Use `std::sync::Mutex` for short lock sections; don't hold guard across `.await`.
+- Long-running work: `tauri::async_runtime::spawn`.
+- Use `log`/`tauri-plugin-log` for sidecar output and lifecycle events.
+
+### Tauri
+- Keep capabilities minimal; scope plugin permissions explicitly.
+- App commands are allowed by default; only add `AppManifest::commands` if implementing a strict allowlist.
+- If CSP is enabled, allow `ipc: http://ipc.localhost` and loopback (`http://127.0.0.1:*`) in `connect-src`.
+- `externalBin: ["binaries/backend"]` requires `src-tauri/binaries/backend-<target-triple>[.exe]`.
+- Don't commit generated `gen/schemas`, `target/`, or sidecar binaries.
+
+### Frontend boundary (owned by Rust contract)
+- Typed wrappers in `src/lib/tauri.ts`; HTTP client in `src/lib/api.ts`.
+- Wait for `backend-ready` (or retry connection refused) before API calls in packaged mode.
+- No direct process spawning from JS.
+
+## Commands
+
+```bash
+# from repo root
+bun install
+bun tauri dev
+bun tauri build
+
+# from src-tauri/
+cargo fmt --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test
+
+# sidecar packaging (repo root)
+scripts/build-sidecar.sh
+```
+
+## Workflows
+
+1. **New feature touching Rust:** define command/event contract → implement command + module logic → register in `lib.rs` → typed TS wrapper → tests for pure logic → run quality gates.
+2. **Backend lifecycle change:** update `src-tauri/src/backend/` and `docs/agents/django-backend.md` if the env/API contract changes. Verify both dev (external Django) and prod paths conceptually; smoke-test frozen binary with `references/packaging-sidecar.md` in the Django skill.
+3. **Config/permission change:** edit `tauri.conf.json` / `capabilities/*.json`; verify `bun tauri dev`; run `bun tauri build` for bundle changes.
+4. **Dependency addition:** justify, pin Tauri v2-compatible versions, update `Cargo.lock`, avoid duplicate HTTP/logging stacks.
+
+## Verification Checklist
+
+- [ ] `cargo fmt --check` and `cargo clippy ... -D warnings` pass.
+- [ ] `cargo test` passes; pure helpers (port/env/paths) have tests.
+- [ ] `bun run build` (frontend) succeeds.
+- [ ] Dev path: app connects to externally run Django without spawning a sidecar.
+- [ ] Prod path: sidecar binary named with the host target triple exists; app emits ready only after `/api/health/` passes.
+- [ ] Child process is killed on quit; no orphaned Django.
+- [ ] No broad capability/permission added; no console window on Windows release.
+- [ ] No secrets, binaries, or build artifacts staged in git.
+
+## Detailed References
+
+- Command/event/state/error patterns & CSP: `.agents/skills/tauri-rust/references/tauri-v2.md`
+- Sidecar lifecycle, env table, packaging, smoke checklist: `.agents/skills/tauri-rust/references/sidecar.md`
+- Rust style, errors, async, tests: `.agents/skills/tauri-rust/references/rust-conventions.md`
+- Cross-stack contract: `AGENTS.md`
