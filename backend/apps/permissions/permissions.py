@@ -29,8 +29,6 @@ class DjangoModelPermissionsWithView(DjangoModelPermissions):
         required = self.get_required_permissions(request.method, queryset.model)
         if not required:
             return True
-        if getattr(user, "is_superuser", False):
-            return True
         effective = set(get_effective_permissions(user))
         return all(permission in effective for permission in required)
 

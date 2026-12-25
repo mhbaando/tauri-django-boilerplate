@@ -67,10 +67,16 @@ def test_permission_version_cache_invalidates_on_group_changes():
 
 
 @pytest.mark.django_db
-def test_superuser_passes_permission_checks_without_explicit_permissions():
+def test_superuser_requires_explicit_permissions_like_everyone_else():
     superuser = User.objects.create_superuser(
         email="cache-root@example.com",
         password=PASSWORD,
     )
+    assert get_effective_permissions(superuser) == []
+    assert has_perm(superuser, "users.delete_user") is False
+
+    superuser.user_permissions.add(_permission("users.delete_user"))
+    bump_permission_version()
+    assert "users.delete_user" in get_effective_permissions(superuser)
     assert has_perm(superuser, "users.delete_user") is True
-    assert bump_permission_version() >= 0
+    assert has_perm(superuser, "users.view_user") is False

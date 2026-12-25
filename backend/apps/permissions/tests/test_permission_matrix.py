@@ -226,3 +226,22 @@ def test_action_specific_permissions_are_enforced():
         == 403
     )
     assert group_client.delete(f"/api/v1/permissions/groups/{group.id}/").status_code == 403
+
+
+@pytest.mark.django_db
+def test_superuser_is_denied_without_explicit_permissions():
+    superuser = User.objects.create_superuser(
+        email="matrix-superuser@example.com",
+        password=PASSWORD,
+    )
+    client = _client_for(superuser)
+    assert client.get("/api/v1/users/").status_code == 403
+    assert client.get("/api/v1/audit/logs/").status_code == 403
+    assert client.get("/api/v1/permissions/groups/").status_code == 403
+    me = client.get("/api/v1/permissions/me/")
+    assert me.status_code == 200
+    assert me.json()["data"]["permissions"] == []
+
+    _grant(superuser, "users.view_user")
+    assert client.get("/api/v1/users/").status_code == 200
+    assert client.get("/api/v1/audit/logs/").status_code == 403
