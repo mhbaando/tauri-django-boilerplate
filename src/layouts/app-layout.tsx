@@ -6,6 +6,7 @@ import {
   List,
   LockKeyhole,
   Search,
+  Settings,
   ShieldCheck,
   ScrollText,
   Users,
@@ -66,6 +67,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { status: realtimeStatus } = useRealtime();
   const [usersOpen, setUsersOpen] = useState(true);
+  const [managementOpen, setManagementOpen] = useState(true);
 
   const isActive = (to: string) =>
     to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
@@ -170,29 +172,54 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </div>
 
           <div>
-            <p className="mb-1.5 px-2.5 font-mono text-[10px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
-              Management
-            </p>
-            <div className="space-y-0.5">
-              <NavLink
-                to="/management/blocked-devices"
-                label="Blocked Devices"
-                icon={<Ban size={19} strokeWidth={1.75} aria-hidden="true" />}
-                active={isActive("/management/blocked-devices")}
+            <button
+              type="button"
+              onClick={() => setManagementOpen((open) => !open)}
+              aria-expanded={managementOpen}
+              className={[
+                "flex h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 text-left text-sm font-medium transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/60",
+                isActive("/management")
+                  ? "text-sidebar-accent-foreground"
+                  : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+              ].join(" ")}
+            >
+              <span className="flex items-center gap-2.5">
+                <Settings size={19} strokeWidth={1.75} aria-hidden="true" />
+                Management
+              </span>
+              <ChevronDown
+                size={15}
+                strokeWidth={1.75}
+                aria-hidden="true"
+                className={`transition-transform ${managementOpen ? "rotate-180" : ""}`}
               />
-              <NavLink
-                to="/management/audit-logs"
-                label="Audit Logs"
-                icon={<ScrollText size={19} strokeWidth={1.75} aria-hidden="true" />}
-                active={isActive("/management/audit-logs")}
-              />
-              <NavLink
-                to="/management/error-logs"
-                label="Error Logs"
-                icon={<Bug size={19} strokeWidth={1.75} aria-hidden="true" />}
-                active={isActive("/management/error-logs")}
-              />
-            </div>
+            </button>
+            {managementOpen && (
+              <div className="mt-0.5 space-y-0.5">
+                <NavLink
+                  to="/management/blocked-devices"
+                  label="Blocked Devices"
+                  icon={<Ban size={17} strokeWidth={1.75} aria-hidden="true" />}
+                  active={isActive("/management/blocked-devices")}
+                  nested
+                />
+                <NavLink
+                  to="/management/audit-logs"
+                  label="Audit Logs"
+                  icon={<ScrollText size={17} strokeWidth={1.75} aria-hidden="true" />}
+                  active={isActive("/management/audit-logs")}
+                  nested
+                />
+                <NavLink
+                  to="/management/error-logs"
+                  label="Error Logs"
+                  icon={<Bug size={17} strokeWidth={1.75} aria-hidden="true" />}
+                  active={isActive("/management/error-logs")}
+                  nested
+                />
+              </div>
+            )}
           </div>
         </nav>
 
