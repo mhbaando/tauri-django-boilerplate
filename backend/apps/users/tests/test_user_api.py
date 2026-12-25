@@ -1,4 +1,6 @@
 import io
+import json
+import re
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -175,25 +177,59 @@ def test_delete_user_soft_deletes(authed_client, user):
 
 
 @pytest.mark.django_db
-def test_change_user_password_validates_and_updates(authed_client, user):
+def test_change_user_password_requires_old_password_and_updates(authed_client, user):
     target = User.objects.create_user(email="pw-target@example.com", password="Old-Passw0rd!42")
+
+    missing_old = authed_client.post(
+        f"/api/v1/users/{target.id}/change-password/",
+        {"new_password": "N3w-Str0ng-Pass!84", "confirm_password": "N3w-Str0ng-Pass!84"},
+        format="json",
+    )
+    _assert_error(missing_old, 400)
+
+    wrong_old = authed_client.post(
+        f"/api/v1/users/{target.id}/change-password/",
+        {
+            "old_password": "Not-The-Password!99",
+            "new_password": "N3w-Str0ng-Pass!84",
+            "confirm_password": "N3w-Str0ng-Pass!84",
+        },
+        format="json",
+    )
+    body = _assert_error(wrong_old, 400)
+    assert body["Message"] == "Current password is incorrect."
+    target.refresh_from_db()
+    assert target.check_password("Old-Passw0rd!42")
+
     weak = authed_client.post(
         f"/api/v1/users/{target.id}/change-password/",
-        {"new_password": "short", "confirm_password": "short"},
+        {
+            "old_password": "Old-Passw0rd!42",
+            "new_password": "short",
+            "confirm_password": "short",
+        },
         format="json",
     )
     _assert_error(weak, 400)
 
     mismatch = authed_client.post(
         f"/api/v1/users/{target.id}/change-password/",
-        {"new_password": "N3w-Str0ng-Pass!84", "confirm_password": "Other-Pass!99"},
+        {
+            "old_password": "Old-Passw0rd!42",
+            "new_password": "N3w-Str0ng-Pass!84",
+            "confirm_password": "Other-Pass!99",
+        },
         format="json",
     )
     _assert_error(mismatch, 400)
 
     res = authed_client.post(
         f"/api/v1/users/{target.id}/change-password/",
-        {"new_password": "N3w-Str0ng-Pass!84", "confirm_password": "N3w-Str0ng-Pass!84"},
+        {
+            "old_password": "Old-Passw0rd!42",
+            "new_password": "N3w-Str0ng-Pass!84",
+            "confirm_password": "N3w-Str0ng-Pass!84",
+        },
         format="json",
     )
     _assert_success(res)
@@ -203,14 +239,78 @@ def test_change_user_password_validates_and_updates(authed_client, user):
 
 
 @pytest.mark.django_db
-def test_admin_reset_password_sends_device_agnostic_code(authed_client, user, mailoutbox):
+def test_admin_reset_password_generates_random_password_and_emails_it(
+    authed_client, user, mailoutbox
+):
     target = User.objects.create_user(email="reset-target@example.com", password="Old-Passw0rd!42")
     res = authed_client.post(f"/api/v1/users/{target.id}/reset-password/", format="json")
-    _assert_success(res)
+    data = _assert_success(res)
+    assert data == {"reset": True, "channel": "email"}
     assert len(mailoutbox) == 1
     assert target.email in mailoutbox[0].to
-    from apps.auth.models import PasswordResetChallenge
+    match = re.search(r"new temporary password is: (\S+)", mailoutbox[0].body)
+    assert match, mailoutbox[0].body
+    new_password = match.group(1)
+    target.refresh_from_db()
+    assert target.check_password(new_password)
+    assert not target.check_password("Old-Passw0rd!42")
+    assert target.updated_by == user
 
-    challenge = PasswordResetChallenge.objects.get(user=target)
-    assert challenge.device_id == ""
-    assert challenge.verified_at is None
+
+@pytest.mark.django_db
+def test_admin_reset_password_uses_whatsapp_channel(
+    authed_client, user, settings, mailoutbox, monkeypatch
+):
+    target = User.objects.create_user(
+        email="reset-whatsapp@example.com",
+        password="Old-Passw0rd!42",
+        phone="+1 555 0100",
+    )
+    settings.PASSWORD_RESET_DELIVERY_CHANNEL = "whatsapp"
+    settings.WHATSAPP_ACCESS_TOKEN = "test-access-token"
+    settings.WHATSAPP_PHONE_NUMBER_ID = "1234567890"
+    sent: dict = {}
+
+    class DummyResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b'{"messages":[{"id":"wamid.test"}]}'
+
+    def fake_urlopen(request, timeout=None):
+        sent["url"] = request.full_url
+        sent["headers"] = {key.lower(): value for key, value in request.header_items()}
+        sent["payload"] = json.loads(request.data.decode("utf-8"))
+        sent["timeout"] = timeout
+        return DummyResponse()
+
+    monkeypatch.setattr("common.notifications.urllib.request.urlopen", fake_urlopen)
+
+    res = authed_client.post(f"/api/v1/users/{target.id}/reset-password/", format="json")
+    data = _assert_success(res)
+    assert data == {"reset": True, "channel": "whatsapp"}
+    assert len(mailoutbox) == 0
+    assert sent["url"] == "https://graph.facebook.com/v22.0/1234567890/messages"
+    assert sent["headers"]["authorization"] == "Bearer test-access-token"
+    assert sent["payload"]["messaging_product"] == "whatsapp"
+    assert sent["payload"]["to"] == "15550100"
+    message = sent["payload"]["text"]["body"]
+    match = re.search(r"new temporary password is: (\S+)", message)
+    assert match, message
+    target.refresh_from_db()
+    assert target.check_password(match.group(1))
+    assert not target.check_password("Old-Passw0rd!42")
+
+
+@pytest.mark.django_db
+def test_admin_reset_password_rolls_back_when_channel_delivery_fails(authed_client, user, settings):
+    target = User.objects.create_user(email="reset-fail@example.com", password="Old-Passw0rd!42")
+    settings.PASSWORD_RESET_DELIVERY_CHANNEL = "unsupported"
+    res = authed_client.post(f"/api/v1/users/{target.id}/reset-password/", format="json")
+    _assert_error(res, 400)
+    target.refresh_from_db()
+    assert target.check_password("Old-Passw0rd!42")

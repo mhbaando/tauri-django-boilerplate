@@ -251,9 +251,16 @@ CACHES = {
 }
 
 
-# OTP / email delivery
-# Swap OTP_DELIVERY_CHANNEL / send_otp_code() when WhatsApp provider is decided.
+# OTP / email / password-reset delivery
+# Channels: "email" (default) or "whatsapp" (WhatsApp Cloud API).
+# OTP_DELIVERY_CHANNEL remains the default for both flows unless overridden.
 OTP_DELIVERY_CHANNEL = os.environ.get("OTP_DELIVERY_CHANNEL", "email")
+PASSWORD_RESET_DELIVERY_CHANNEL = os.environ.get(
+    "PASSWORD_RESET_DELIVERY_CHANNEL", OTP_DELIVERY_CHANNEL
+)
+WHATSAPP_API_URL = os.environ.get("WHATSAPP_API_URL", "https://graph.facebook.com/v22.0")
+WHATSAPP_PHONE_NUMBER_ID = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "")
+WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
 OTP_EXPIRY_MINUTES = int(os.environ.get("OTP_EXPIRY_MINUTES", "5"))
 OTP_MAX_ATTEMPTS = int(os.environ.get("OTP_MAX_ATTEMPTS", "2"))
 # Cooldown: level 1 = initial, level 2 = second, then second * factor^(level-2), capped.

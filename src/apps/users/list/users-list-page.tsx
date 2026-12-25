@@ -113,6 +113,7 @@ export function UsersListPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [passwordUser, setPasswordUser] = useState<UserRecord | null>(null);
+  const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
@@ -273,7 +274,7 @@ export function UsersListPage() {
           </>
         ),
         confirmLabel: "Block user",
-        destructive: false,
+        destructive: true,
       });
       if (!confirmed) return;
     }
@@ -335,6 +336,7 @@ export function UsersListPage() {
 
   const openChangePassword = (user: UserRecord) => {
     setPasswordUser(user);
+    setOldPassword("");
     setNewPassword("");
     setConfirmPassword("");
   };
@@ -342,6 +344,10 @@ export function UsersListPage() {
   const handleChangePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!passwordUser || savingPassword) return;
+    if (!oldPassword) {
+      toastError("Check your details", "Enter the current password.");
+      return;
+    }
     if (!newPassword) {
       toastError("Check your details", "Enter a new password.");
       return;
@@ -355,11 +361,13 @@ export function UsersListPage() {
     try {
       await changeUserPassword({
         id: passwordUser.id,
+        old_password: oldPassword,
         new_password: newPassword,
         confirm_password: confirmPassword,
       });
       toastSuccess("Password changed", "The user can sign in with the new password.");
       setPasswordUser(null);
+      setOldPassword("");
       setNewPassword("");
       setConfirmPassword("");
     } catch (error) {
@@ -375,23 +383,27 @@ export function UsersListPage() {
   const handleResetPassword = async (user: UserRecord) => {
     if (actionId) return;
     const confirmed = await confirm({
-      title: "Send password reset code?",
+      title: "Reset password?",
       description: (
         <>
-          Send a password reset code to{" "}
-          <span className="font-medium break-all text-foreground">{user.email}</span>? The code
-          binds to the device where it is verified.
+          Generate a new random password for{" "}
+          <span className="font-medium break-all text-foreground">{user.email}</span> and send it
+          via the configured delivery channel? The old password will stop working immediately.
         </>
       ),
-      confirmLabel: "Send reset code",
-      destructive: false,
+      confirmLabel: "Reset password",
+      destructive: true,
     });
     if (!confirmed) return;
 
     setActionId(user.id);
     try {
-      await resetUserPassword(user.id);
-      toastSuccess("Reset code sent", `Password reset instructions were sent to ${user.email}.`);
+      const result = await resetUserPassword(user.id);
+      const channelLabel = result.channel === "whatsapp" ? "WhatsApp" : "email";
+      toastSuccess(
+        "Password reset",
+        `A new random password was sent to ${user.email} via ${channelLabel}.`,
+      );
     } catch (error) {
       toastError(
         "Could not reset password",
@@ -520,7 +532,10 @@ export function UsersListPage() {
                   <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
                   Reset password
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void handleToggleBlock(user)}>
+                <DropdownMenuItem
+                  variant={user.is_active ? "destructive" : "default"}
+                  onSelect={() => void handleToggleBlock(user)}
+                >
                   {user.is_active ? (
                     <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
                   ) : (
@@ -805,6 +820,7 @@ export function UsersListPage() {
         onOpenChange={(open) => {
           if (!open) {
             setPasswordUser(null);
+            setOldPassword("");
             setNewPassword("");
             setConfirmPassword("");
           }
@@ -817,10 +833,25 @@ export function UsersListPage() {
               Change password
             </DialogTitle>
             <DialogDescription>
-              Set a new password for {passwordUser?.email}. It takes effect immediately.
+              Enter the current password and set a new password for {passwordUser?.email}. It takes
+              effect immediately.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleChangePassword} className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="list-old-password" className="text-xs font-medium text-foreground">
+                Current password
+              </label>
+              <Input
+                id="list-old-password"
+                type="password"
+                autoComplete="current-password"
+                value={oldPassword}
+                onChange={(event) => setOldPassword(event.target.value)}
+                disabled={savingPassword}
+                className="h-10 rounded-[8px] bg-background text-sm"
+              />
+            </div>
             <div className="space-y-1.5">
               <label htmlFor="list-new-password" className="text-xs font-medium text-foreground">
                 New password

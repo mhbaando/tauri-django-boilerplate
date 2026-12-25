@@ -1,7 +1,6 @@
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 
-from apps.auth.services.password_reset import request_password_reset
 from apps.permissions.permissions import HasDjangoPermission
 from apps.users.selectors.user import list_users
 from apps.users.serializers import (
@@ -14,6 +13,7 @@ from apps.users.services import (
     change_user_password,
     create_user,
     delete_user,
+    reset_user_password,
     update_user,
 )
 from common.pagination import PaginatedListMixin
@@ -83,6 +83,7 @@ class UserViewSet(PaginatedListMixin, viewsets.ModelViewSet):
         user = self.get_object()
         change_user_password(
             user=user,
+            old_password=serializer.validated_data["old_password"],
             new_password=serializer.validated_data["new_password"],
             actor=request.user,
         )
@@ -91,9 +92,5 @@ class UserViewSet(PaginatedListMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="reset-password")
     def reset_password(self, request, pk=None, *args, **kwargs):
         user = self.get_object()
-        request_password_reset(
-            email=user.email,
-            device_id="",
-            ip_address=request.META.get("REMOTE_ADDR") or None,
-        )
-        return success_response({"requested": True})
+        _, channel = reset_user_password(user=user, actor=request.user)
+        return success_response({"reset": True, "channel": channel})

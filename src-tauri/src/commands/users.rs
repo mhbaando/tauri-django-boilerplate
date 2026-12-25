@@ -331,6 +331,7 @@ pub async fn user_delete(
 #[derive(Debug, Deserialize, Serialize)]
 pub struct UserChangePasswordInput {
     pub id: String,
+    pub old_password: String,
     pub new_password: String,
     pub confirm_password: String,
 }
@@ -340,13 +341,15 @@ pub struct UserPasswordChangeResponse {
     pub changed: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct UserPasswordResetResponse {
-    pub requested: bool,
+    pub reset: bool,
+    pub channel: String,
 }
 
 #[derive(Debug, Serialize)]
 struct ChangePasswordPayload {
+    old_password: String,
     new_password: String,
     confirm_password: String,
 }
@@ -358,6 +361,7 @@ pub async fn user_change_password(
 ) -> Result<UserPasswordChangeResponse, ApiError> {
     let id = validate_id(&input.id)?;
     let payload = ChangePasswordPayload {
+        old_password: input.old_password,
         new_password: input.new_password,
         confirm_password: input.confirm_password,
     };
@@ -373,11 +377,10 @@ pub async fn user_reset_password(
     input: UserIdInput,
 ) -> Result<UserPasswordResetResponse, ApiError> {
     let id = validate_id(&input.id)?;
-    let _data: Value = session
+    session
         .post(
             &format!("/api/v1/users/{id}/reset-password/"),
             &serde_json::json!({}),
         )
-        .await?;
-    Ok(UserPasswordResetResponse { requested: true })
+        .await
 }

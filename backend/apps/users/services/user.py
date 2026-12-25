@@ -1,3 +1,7 @@
+import secrets
+from string import ascii_lowercase, ascii_uppercase, digits
+
+from django.conf import settings
 from django.db import transaction
 
 from apps.audit.services.audit import record_audit
@@ -5,6 +9,7 @@ from apps.users.models import User
 from apps.users.selectors.user import user_exists_by_email
 from apps.users.validators.user import validate_name, validate_password_strength, validate_phone
 from common.exceptions import ConflictError, ValidationError
+from common.notifications import send_channel_message
 
 
 def _user_snapshot(user: User) -> dict:
@@ -137,7 +142,15 @@ def delete_user(*, user: User, actor: User | None = None) -> None:
 
 
 @transaction.atomic
-def change_user_password(*, user: User, new_password: str, actor: User | None = None) -> User:
+def change_user_password(
+    *,
+    user: User,
+    old_password: str,
+    new_password: str,
+    actor: User | None = None,
+) -> User:
+    if not old_password or not user.check_password(old_password):
+        raise ValidationError("Current password is incorrect.")
     validate_password_strength(new_password, user=user)
     user.set_password(new_password)
     if actor is not None:
@@ -153,3 +166,64 @@ def change_user_password(*, user: User, new_password: str, actor: User | None = 
         metadata={"email": user.email},
     )
     return user
+
+
+def generate_random_password(*, user: User | None = None, length: int = 16) -> str:
+    lower = ascii_lowercase.translate(str.maketrans("", "", "l"))
+    upper = ascii_uppercase.translate(str.maketrans("", "", "IO"))
+    numeric = digits.translate(str.maketrans("", "", "01"))
+    symbols = "!@#$%^&*-_=+"
+    alphabet = lower + upper + numeric + symbols
+    if length < 12:
+        length = 12
+    for _ in range(10):
+        required = [
+            secrets.choice(lower),
+            secrets.choice(upper),
+            secrets.choice(numeric),
+            secrets.choice(symbols),
+        ]
+        remainder = [secrets.choice(alphabet) for _ in range(length - len(required))]
+        password = "".join(required + remainder)
+        characters = list(password)
+        secrets.SystemRandom().shuffle(characters)
+        candidate = "".join(characters)
+        try:
+            validate_password_strength(candidate, user=user)
+        except ValidationError:
+            continue
+        return candidate
+    raise ValidationError("Could not generate a strong password.")
+
+
+@transaction.atomic
+def reset_user_password(*, user: User, actor: User | None = None) -> tuple[User, str]:
+    """Generate a random strong password, update the user, and deliver it by channel."""
+    password = generate_random_password(user=user)
+    user.set_password(password)
+    if actor is not None:
+        user.updated_by = actor
+    user.save(update_fields=["password", "updated_by", "updated_at"])
+
+    channel = settings.PASSWORD_RESET_DELIVERY_CHANNEL
+    subject = "Your Boilerplate password has been reset"
+    message = (
+        f"Your password has been reset. Your new temporary password is: {password}\n\n"
+        "Sign in with this password and change it as soon as possible."
+    )
+    delivered_channel = send_channel_message(
+        user=user,
+        subject=subject,
+        message=message,
+        channel=channel,
+    )
+    record_audit(
+        action="user.password_reset",
+        actor=actor,
+        target_type="user",
+        target_id=str(user.id),
+        outcome="success",
+        status_code=200,
+        metadata={"email": user.email, "channel": delivered_channel},
+    )
+    return user, delivered_channel

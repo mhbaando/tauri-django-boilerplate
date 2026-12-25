@@ -105,6 +105,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   const [savingEdit, setSavingEdit] = useState(false);
 
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
@@ -219,6 +220,10 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   const handleChangePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!user || savingPassword) return;
+    if (!oldPassword) {
+      toastError("Check your details", "Enter the current password.");
+      return;
+    }
     if (!newPassword) {
       toastError("Check your details", "Enter a new password.");
       return;
@@ -232,9 +237,11 @@ export function UsersProfilePage({ userId }: { userId: string }) {
     try {
       await changeUserPassword({
         id: user.id,
+        old_password: oldPassword,
         new_password: newPassword,
         confirm_password: confirmPassword,
       });
+      setOldPassword("");
       setNewPassword("");
       setConfirmPassword("");
       setPasswordOpen(false);
@@ -252,23 +259,27 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   const handleResetPassword = async () => {
     if (!user || actionId) return;
     const confirmed = await confirm({
-      title: "Send password reset code?",
+      title: "Reset password?",
       description: (
         <>
-          Send a password reset code to{" "}
-          <span className="font-medium break-all text-foreground">{user.email}</span>? The code
-          will bind to the device where it is verified.
+          Generate a new random password for{" "}
+          <span className="font-medium break-all text-foreground">{user.email}</span> and send it
+          via the configured delivery channel? The old password will stop working immediately.
         </>
       ),
-      confirmLabel: "Send reset code",
-      destructive: false,
+      confirmLabel: "Reset password",
+      destructive: true,
     });
     if (!confirmed) return;
 
     setActionId("reset");
     try {
-      await resetUserPassword(user.id);
-      toastSuccess("Reset code sent", `Password reset instructions were sent to ${user.email}.`);
+      const result = await resetUserPassword(user.id);
+      const channelLabel = result.channel === "whatsapp" ? "WhatsApp" : "email";
+      toastSuccess(
+        "Password reset",
+        `A new random password was sent to ${user.email} via ${channelLabel}.`,
+      );
     } catch (error) {
       toastError(
         "Could not reset password",
@@ -291,7 +302,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
           </>
         ),
         confirmLabel: "Block user",
-        destructive: false,
+        destructive: true,
       });
       if (!confirmed) return;
     }
@@ -430,7 +441,12 @@ export function UsersProfilePage({ userId }: { userId: string }) {
           type="button"
           size="sm"
           variant="outline"
-          onClick={() => setPasswordOpen(true)}
+          onClick={() => {
+            setOldPassword("");
+            setNewPassword("");
+            setConfirmPassword("");
+            setPasswordOpen(true);
+          }}
           className="h-9 gap-1.5 rounded-[8px] text-xs"
         >
           <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -454,14 +470,12 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant={user.is_active ? "destructive" : "outline"}
           onClick={() => void handleToggleBlock()}
           disabled={Boolean(actionId)}
           className={cn(
             "h-9 gap-1.5 rounded-[8px] text-xs",
-            user.is_active
-              ? "text-destructive hover:text-destructive"
-              : "text-primary hover:text-primary",
+            !user.is_active && "text-primary hover:text-primary",
           )}
         >
           {actionId === "block" ? (
@@ -657,7 +671,17 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={passwordOpen} onOpenChange={(open) => setPasswordOpen(open)}>
+      <Dialog
+        open={passwordOpen}
+        onOpenChange={(open) => {
+          setPasswordOpen(open);
+          if (!open) {
+            setOldPassword("");
+            setNewPassword("");
+            setConfirmPassword("");
+          }
+        }}
+      >
         <DialogContent className="rounded-2xl border-none p-5 ring-1 ring-border sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base font-semibold">
@@ -665,10 +689,25 @@ export function UsersProfilePage({ userId }: { userId: string }) {
               Change password
             </DialogTitle>
             <DialogDescription>
-              Set a new password for {user.email}. The new password takes effect immediately.
+              Enter the current password and set a new password for {user.email}. The new password
+              takes effect immediately.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleChangePassword} className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="change-old-password" className="text-xs font-medium text-foreground">
+                Current password
+              </label>
+              <Input
+                id="change-old-password"
+                type="password"
+                autoComplete="current-password"
+                value={oldPassword}
+                onChange={(event) => setOldPassword(event.target.value)}
+                disabled={savingPassword}
+                className="h-10 rounded-[8px] bg-background text-sm"
+              />
+            </div>
             <div className="space-y-1.5">
               <label htmlFor="change-new-password" className="text-xs font-medium text-foreground">
                 New password

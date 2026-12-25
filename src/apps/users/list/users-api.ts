@@ -77,6 +77,7 @@ export async function deleteUser(id: string) {
 
 export async function changeUserPassword(input: {
   id: string;
+  old_password: string;
   new_password: string;
   confirm_password: string;
 }) {
@@ -84,7 +85,7 @@ export async function changeUserPassword(input: {
 }
 
 export async function resetUserPassword(id: string) {
-  return invokeCommand<{ requested: boolean }>("user_reset_password", {
+  return invokeCommand<{ reset: boolean; channel: string }>("user_reset_password", {
     input: { id },
   });
 }
