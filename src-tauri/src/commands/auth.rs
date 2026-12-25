@@ -117,6 +117,8 @@ pub async fn auth_login(
         input.device_name.trim().to_string()
     };
 
+    client.set_device_id(input.device_id.clone());
+
     let request = LoginRequest {
         email: input.email,
         password: input.password,
@@ -148,14 +150,9 @@ pub async fn auth_refresh_token(
     client: State<'_, ApiClient>,
     input: RefreshTokenInput,
 ) -> Result<RefreshResponse, ApiError> {
+    client.set_device_id(input.device_id);
     let body = RefreshBody {
         refresh: &input.refresh,
     };
-    client
-        .post_with_headers(
-            "/api/v1/auth/token/refresh/",
-            &body,
-            &[("X-Device-Id", input.device_id.as_str())],
-        )
-        .await
+    client.post("/api/v1/auth/token/refresh/", &body).await
 }

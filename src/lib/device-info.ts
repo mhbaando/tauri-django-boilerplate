@@ -27,3 +27,13 @@ export async function getDeviceInfo(): Promise<DeviceInfo> {
     return UNAVAILABLE;
   }
 }
+
+export async function registerDeviceId(deviceId: string): Promise<void> {
+  if (!isTauri()) return;
+
+  try {
+    await invoke("set_device_id", { input: { device_id: deviceId } });
+  } catch {
+    // The request layer still works; the id will be reset on the next auth call.
+  }
+}

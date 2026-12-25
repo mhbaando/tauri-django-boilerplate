@@ -1,3 +1,4 @@
+import ipaddress
 import logging
 import time
 import traceback
@@ -22,6 +23,16 @@ AUDIT_EXCLUDED_PREFIXES = (
 )
 
 
+def _valid_ip(value: str | None) -> str | None:
+    value = (value or "").strip()
+    if not value:
+        return None
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        return None
+
+
 class RequestAuditMiddleware:
     """Set request correlation context, log every request to AuditLog and errors to ErrorLog."""
 
@@ -35,12 +46,18 @@ class RequestAuditMiddleware:
         request_id = str(uuid.uuid4())
         user = getattr(request, "user", None)
         authenticated = bool(getattr(user, "is_authenticated", False))
+        headers = request.headers
         context = RequestContext(
             request_id=request_id,
             method=request.method,
             path=request.path,
             ip_address=request.META.get("REMOTE_ADDR") or None,
-            device_id=(request.headers.get("X-Device-Id") or "").strip(),
+            device_id=(headers.get("X-Device-Id") or "").strip()[:128],
+            device_ip=_valid_ip(headers.get("X-Device-IP")),
+            mac_address=(headers.get("X-Device-MAC") or "").strip().upper()[:64],
+            os=(headers.get("X-Device-OS") or "").strip().lower()[:50],
+            os_version=(headers.get("X-Device-OS-Version") or "").strip()[:64],
+            app_version=(headers.get("X-App-Version") or "").strip()[:32],
             user=user if authenticated else None,
             actor_email=getattr(user, "email", "") if authenticated else "",
         )

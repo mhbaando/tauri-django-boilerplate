@@ -1,4 +1,5 @@
 use std::net::IpAddr;
+use std::sync::OnceLock;
 
 use serde::Serialize;
 
@@ -14,6 +15,31 @@ pub struct DeviceInfo {
     pub device_name: String,
 }
 
+struct StaticDeviceInfo {
+    os: String,
+    os_version: String,
+    app_version: String,
+    device_name: String,
+}
+
+fn static_info() -> &'static StaticDeviceInfo {
+    static INFO: OnceLock<StaticDeviceInfo> = OnceLock::new();
+    INFO.get_or_init(|| {
+        let version = os_info::get().version().to_string();
+        let os_version = if version.eq_ignore_ascii_case("unknown") {
+            String::new()
+        } else {
+            version
+        };
+        StaticDeviceInfo {
+            os: std::env::consts::OS.to_string(),
+            os_version,
+            app_version: env!("CARGO_PKG_VERSION").to_string(),
+            device_name: "Boilerplate Desktop".to_string(),
+        }
+    })
+}
+
 impl DeviceInfo {
     pub fn collect() -> Self {
         let ip = local_ip_address::local_ip()
@@ -24,21 +50,15 @@ impl DeviceInfo {
             .flatten()
             .map(|address| address.to_string().to_uppercase())
             .unwrap_or_else(|| "Unavailable".to_string());
-        let os = std::env::consts::OS.to_string();
-        let version = os_info::get().version().to_string();
-        let os_version = if version.eq_ignore_ascii_case("unknown") {
-            String::new()
-        } else {
-            version
-        };
+        let static_info = static_info();
 
         Self {
             ip,
             mac,
-            os,
-            os_version,
-            app_version: env!("CARGO_PKG_VERSION").to_string(),
-            device_name: "Boilerplate Desktop".to_string(),
+            os: static_info.os.clone(),
+            os_version: static_info.os_version.clone(),
+            app_version: static_info.app_version.clone(),
+            device_name: static_info.device_name.clone(),
         }
     }
 

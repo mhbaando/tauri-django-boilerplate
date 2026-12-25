@@ -108,6 +108,11 @@ def record_error_log(
     actor_email: str = "",
     ip_address: str | None = None,
     device_id: str = "",
+    device_ip: str | None = None,
+    mac_address: str = "",
+    os: str = "",
+    os_version: str = "",
+    app_version: str = "",
     request_id=None,
     traceback: str = "",
     metadata: dict | None = None,
@@ -123,6 +128,11 @@ def record_error_log(
         path = path or context.path
         ip_address = ip_address or context.ip_address
         device_id = device_id or context.device_id
+        device_ip = device_ip or context.device_ip
+        mac_address = mac_address or context.mac_address
+        os = os or context.os
+        os_version = os_version or context.os_version
+        app_version = app_version or context.app_version
         request_id = request_id or context.request_id
     if not actor_email and actor is not None:
         actor_email = getattr(actor, "email", "")
@@ -143,6 +153,11 @@ def record_error_log(
             actor_email=actor_email or "",
             ip_address=ip_address or None,
             device_id=device_id or "",
+            device_ip=device_ip or None,
+            mac_address=mac_address or "",
+            os=os or "",
+            os_version=os_version or "",
+            app_version=app_version or "",
             request_id=_request_uuid(request_id),
             traceback=traceback or "",
             metadata=sanitize_data(metadata or {}),

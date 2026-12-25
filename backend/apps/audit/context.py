@@ -10,6 +10,11 @@ class RequestContext:
     path: str = ""
     ip_address: str | None = None
     device_id: str = ""
+    device_ip: str | None = None
+    mac_address: str = ""
+    os: str = ""
+    os_version: str = ""
+    app_version: str = ""
     user: Any | None = None
     actor_email: str = ""
 
@@ -37,6 +42,11 @@ def update_request_context(
     user=None,
     actor_email: str = "",
     device_id: str = "",
+    device_ip: str | None = None,
+    mac_address: str = "",
+    os: str = "",
+    os_version: str = "",
+    app_version: str = "",
 ) -> None:
     context = get_request_context()
     if context is None:
@@ -48,3 +58,13 @@ def update_request_context(
         context.actor_email = actor_email
     if device_id:
         context.device_id = device_id
+    if device_ip:
+        context.device_ip = device_ip
+    if mac_address:
+        context.mac_address = mac_address
+    if os:
+        context.os = os
+    if os_version:
+        context.os_version = os_version
+    if app_version:
+        context.app_version = app_version

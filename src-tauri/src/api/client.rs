@@ -1,3 +1,4 @@
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use reqwest::{
@@ -8,11 +9,13 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 use super::{ApiAuth, ApiConfig, ApiError, UploadFile};
+use crate::device::DeviceInfo;
 
 #[derive(Clone)]
 pub struct ApiClient {
     http: Client,
     config: ApiConfig,
+    device_id: Arc<RwLock<String>>,
 }
 
 impl ApiClient {
@@ -34,11 +37,29 @@ impl ApiClient {
                 ApiError::network(format!("Could not initialize HTTP client: {error}"))
             })?;
 
-        Ok(Self { http, config })
+        Ok(Self {
+            http,
+            config,
+            device_id: Arc::new(RwLock::new(String::new())),
+        })
     }
 
     pub fn config(&self) -> &ApiConfig {
         &self.config
+    }
+
+    /// Registers the persistent desktop device id used for headers on every request.
+    pub fn set_device_id(&self, device_id: impl Into<String>) {
+        if let Ok(mut slot) = self.device_id.write() {
+            *slot = device_id.into().trim().to_string();
+        }
+    }
+
+    pub fn device_id(&self) -> String {
+        self.device_id
+            .read()
+            .map(|slot| slot.clone())
+            .unwrap_or_default()
     }
 
     /// Reuses the connection pool and base URL with a private JWT config.
@@ -46,6 +67,7 @@ impl ApiClient {
         Self {
             http: self.http.clone(),
             config: self.config.as_private(token),
+            device_id: Arc::clone(&self.device_id),
         }
     }
 
@@ -57,11 +79,12 @@ impl ApiClient {
         Self {
             http: self.http.clone(),
             config: self.config.as_private(token).with_device_id(device_id),
+            device_id: Arc::clone(&self.device_id),
         }
     }
 
     pub async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ApiError> {
-        let request = self.apply_auth(self.http.get(self.endpoint(path)));
+        let request = self.with_headers(self.http.get(self.endpoint(path)));
         self.send(request).await
     }
 
@@ -70,7 +93,7 @@ impl ApiClient {
         path: &str,
         query: &Q,
     ) -> Result<T, ApiError> {
-        let request = self.apply_auth(self.http.get(self.endpoint(path)).query(query));
+        let request = self.with_headers(self.http.get(self.endpoint(path)).query(query));
         self.send(request).await
     }
 
@@ -79,11 +102,7 @@ impl ApiClient {
         path: &str,
         body: &B,
     ) -> Result<T, ApiError> {
-        let request = self.apply_auth(
-            self.http
-                .request(Method::POST, self.endpoint(path))
-                .json(body),
-        );
+        let request = self.with_headers(self.json_request(Method::POST, path, body));
         self.send(request).await
     }
 
@@ -95,9 +114,11 @@ impl ApiClient {
     ) -> Result<T, ApiError> {
         let mut request = self.json_request(Method::POST, path, body);
         for (name, value) in headers {
-            request = request.header(*name, *value);
+            if !is_reserved_device_header(name) {
+                request = request.header(*name, *value);
+            }
         }
-        self.send(request).await
+        self.send(self.with_headers(request)).await
     }
 
     pub async fn put<T: DeserializeOwned, B: Serialize + ?Sized>(
@@ -105,7 +126,8 @@ impl ApiClient {
         path: &str,
         body: &B,
     ) -> Result<T, ApiError> {
-        self.send(self.json_request(Method::PUT, path, body)).await
+        self.send(self.with_headers(self.json_request(Method::PUT, path, body)))
+            .await
     }
 
     pub async fn patch<T: DeserializeOwned, B: Serialize + ?Sized>(
@@ -113,12 +135,12 @@ impl ApiClient {
         path: &str,
         body: &B,
     ) -> Result<T, ApiError> {
-        self.send(self.json_request(Method::PATCH, path, body))
+        self.send(self.with_headers(self.json_request(Method::PATCH, path, body)))
             .await
     }
 
     pub async fn delete<T: DeserializeOwned>(&self, path: &str) -> Result<T, ApiError> {
-        let request = self.apply_auth(self.http.delete(self.endpoint(path)));
+        let request = self.with_headers(self.http.delete(self.endpoint(path)));
         self.send(request).await
     }
 
@@ -164,7 +186,7 @@ impl ApiClient {
             form = form.part(file.field, part);
         }
 
-        let request = self.apply_auth(
+        let request = self.with_headers(
             self.http
                 .request(method, self.endpoint(path))
                 .multipart(form),
@@ -186,20 +208,46 @@ impl ApiClient {
         path: &str,
         body: &B,
     ) -> RequestBuilder {
-        self.apply_auth(self.http.request(method, self.endpoint(path)).json(body))
+        self.http.request(method, self.endpoint(path)).json(body)
     }
 
-    fn apply_auth(&self, request: RequestBuilder) -> RequestBuilder {
+    /// Adds auth + device fingerprint headers to every request (public and private).
+    fn with_headers(&self, request: RequestBuilder) -> RequestBuilder {
+        let info = DeviceInfo::collect();
+        let mut request = request;
+        let mut effective_device_id = self.device_id();
+
         match &self.config.auth {
-            ApiAuth::Public => request,
+            ApiAuth::Public => {}
             ApiAuth::Private { token, device_id } => {
-                let mut request = request.bearer_auth(token);
-                if let Some(device_id) = device_id {
-                    request = request.header("X-Device-Id", device_id);
+                request = request.bearer_auth(token);
+                if let Some(id) = device_id.as_deref().filter(|id| !id.trim().is_empty()) {
+                    effective_device_id = id.trim().to_string();
                 }
-                request
             }
         }
+
+        if !effective_device_id.is_empty() {
+            request = request.header("X-Device-Id", effective_device_id);
+        }
+        if let Some(ip) = info.api_ip() {
+            request = request.header("X-Device-IP", ip);
+        }
+        let mac = info.api_mac();
+        if !mac.is_empty() {
+            request = request.header("X-Device-MAC", mac);
+        }
+        if !info.os.is_empty() {
+            request = request.header("X-Device-OS", info.os);
+        }
+        if !info.os_version.is_empty() {
+            request = request.header("X-Device-OS-Version", info.os_version);
+        }
+        if !info.app_version.is_empty() {
+            request = request.header("X-App-Version", info.app_version);
+        }
+
+        request
     }
 
     async fn send<T: DeserializeOwned>(&self, request: RequestBuilder) -> Result<T, ApiError> {
@@ -218,6 +266,18 @@ impl ApiClient {
 
         decode_envelope(status, &body)
     }
+}
+
+fn is_reserved_device_header(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "x-device-id"
+            | "x-device-ip"
+            | "x-device-mac"
+            | "x-device-os"
+            | "x-device-os-version"
+            | "x-app-version"
+    )
 }
 
 /// Decodes the project's `{error, Message, data}` envelope.

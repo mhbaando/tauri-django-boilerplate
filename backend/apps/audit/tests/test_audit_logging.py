@@ -56,6 +56,11 @@ def test_authenticated_jwt_request_audit_contains_actor_and_device(api_client, u
         "/api/v1/users/",
         HTTP_AUTHORIZATION=f"Bearer {tokens['access']}",
         HTTP_X_DEVICE_ID="device-1",
+        HTTP_X_DEVICE_IP="10.0.0.21",
+        HTTP_X_DEVICE_MAC="aa:bb:cc:dd:ee:ff",
+        HTTP_X_DEVICE_OS="linux",
+        HTTP_X_DEVICE_OS_VERSION="6.8.0",
+        HTTP_X_APP_VERSION="0.1.0",
     )
     assert res.status_code == 200
     audit = AuditLog.objects.filter(
@@ -67,6 +72,11 @@ def test_authenticated_jwt_request_audit_contains_actor_and_device(api_client, u
     assert audit.actor == user
     assert audit.actor_email == user.email
     assert audit.device_id == "device-1"
+    assert audit.device_ip == "10.0.0.21"
+    assert audit.mac_address == "AA:BB:CC:DD:EE:FF"
+    assert audit.os == "linux"
+    assert audit.os_version == "6.8.0"
+    assert audit.app_version == "0.1.0"
     assert audit.ip_address == "127.0.0.1"
     assert audit.duration_ms is not None
     assert str(audit.request_id) == res.headers["X-Request-ID"]
@@ -222,3 +232,61 @@ def test_sanitize_data_redacts_sensitive_keys_and_single_line_message():
     assert audit is not None
     assert audit.message == "line1 line2 line3"
     assert audit.metadata["token"] == "***"
+
+
+@pytest.mark.django_db
+def test_device_fingerprint_headers_are_logged_on_public_and_error_requests(api_client):
+    res = api_client.post(
+        "/api/v1/auth/login/",
+        {
+            "email": "nobody@example.com",
+            "password": "wrong",
+            "device_id": "device-header-test",
+        },
+        format="json",
+        HTTP_X_DEVICE_ID="device-header-test",
+        HTTP_X_DEVICE_IP="192.168.50.20",
+        HTTP_X_DEVICE_MAC="aa:bb:cc:dd:ee:ff",
+        HTTP_X_DEVICE_OS="macos",
+        HTTP_X_DEVICE_OS_VERSION="26.6.2",
+        HTTP_X_APP_VERSION="0.1.0",
+    )
+    assert res.status_code == 401
+
+    audit = AuditLog.objects.filter(
+        action="http.request",
+        path="/api/v1/auth/login/",
+        status_code=401,
+    ).first()
+    error = ErrorLog.objects.filter(
+        path="/api/v1/auth/login/",
+        status_code=401,
+    ).first()
+    assert audit is not None
+    assert error is not None
+    for entry in (audit, error):
+        assert entry.device_id == "device-header-test"
+        assert entry.device_ip == "192.168.50.20"
+        assert entry.mac_address == "AA:BB:CC:DD:EE:FF"
+        assert entry.os == "macos"
+        assert entry.os_version == "26.6.2"
+        assert entry.app_version == "0.1.0"
+        assert entry.ip_address == "127.0.0.1"
+
+
+@pytest.mark.django_db
+def test_invalid_device_ip_header_is_ignored_in_logs(api_client):
+    res = api_client.get(
+        "/api/v1/users/",
+        HTTP_X_DEVICE_ID="device-invalid-ip",
+        HTTP_X_DEVICE_IP="not-an-ip",
+    )
+    assert res.status_code == 401
+    audit = AuditLog.objects.filter(
+        action="http.request",
+        path="/api/v1/users/",
+        status_code=401,
+    ).first()
+    assert audit is not None
+    assert audit.device_id == "device-invalid-ip"
+    assert audit.device_ip is None

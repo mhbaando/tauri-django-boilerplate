@@ -6,6 +6,7 @@ from django.contrib.auth import authenticate
 from django.db import transaction
 from django.utils import timezone
 
+from apps.audit.context import update_request_context
 from apps.audit.services.audit import record_audit
 from apps.auth.models import Device
 from apps.auth.selectors.device import get_user_device
@@ -82,6 +83,14 @@ def login_with_password(
     }
     device_ip_address = device_ip.strip() if isinstance(device_ip, str) else None
     device_ip_address = device_ip_address or None
+    update_request_context(
+        device_id=device_id,
+        device_ip=device_ip_address,
+        mac_address=device_metadata["mac_address"],
+        os=device_metadata["os"],
+        os_version=device_metadata["os_version"],
+        app_version=device_metadata["app_version"],
+    )
 
     # Defense in depth: middleware blocks these for HTTP requests too.
     if is_ip_blocked(ip_address) or is_device_blocked(device_id):
