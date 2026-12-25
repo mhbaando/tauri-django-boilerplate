@@ -141,6 +141,7 @@ export function ProfileSessions({
       ),
       confirmLabel: "Block session",
       destructive: true,
+      confirmationText: "BLOCK",
     });
     if (!confirmed) return;
     setActionId(session.id);

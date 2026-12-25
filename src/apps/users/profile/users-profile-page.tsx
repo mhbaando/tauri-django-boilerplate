@@ -384,6 +384,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
       ),
       confirmLabel: "Reset password",
       destructive: true,
+      confirmationText: "RESET",
     });
     if (!confirmed) return;
 
@@ -418,6 +419,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         ),
         confirmLabel: "Block user",
         destructive: true,
+        confirmationText: "BLOCK",
       });
       if (!confirmed) return;
     }

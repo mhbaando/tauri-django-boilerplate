@@ -275,6 +275,7 @@ export function UsersListPage() {
         ),
         confirmLabel: "Block user",
         destructive: true,
+        confirmationText: "BLOCK",
       });
       if (!confirmed) return;
     }
@@ -393,6 +394,7 @@ export function UsersListPage() {
       ),
       confirmLabel: "Reset password",
       destructive: true,
+      confirmationText: "RESET",
     });
     if (!confirmed) return;
 
