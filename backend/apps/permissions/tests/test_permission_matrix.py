@@ -245,3 +245,68 @@ def test_superuser_is_denied_without_explicit_permissions():
     _grant(superuser, "users.view_user")
     assert client.get("/api/v1/users/").status_code == 200
     assert client.get("/api/v1/audit/logs/").status_code == 403
+
+
+@pytest.mark.django_db
+def test_cross_app_actions_require_all_related_permissions():
+    target = User.objects.create_user(email="cross-target@example.com", password=PASSWORD)
+    device = Device.objects.create(user=target, device_id="cross-device")
+    group = Group.objects.create(name="Cross Group")
+
+    security_only = User.objects.create_user(email="security-only@example.com", password=PASSWORD)
+    _grant(security_only, "security.add_blockentry")
+    security_client = _client_for(security_only)
+    assert (
+        security_client.post(
+            f"/api/v1/users/{target.id}/sessions/{device.id}/block/", format="json"
+        ).status_code
+        == 403
+    )
+    assert security_client.get(f"/api/v1/users/{target.id}/sessions/").status_code == 403
+
+    user_change_only = User.objects.create_user(
+        email="user-change-only@example.com", password=PASSWORD
+    )
+    _grant(user_change_only, "users.change_user")
+    user_client = _client_for(user_change_only)
+    assert (
+        user_client.post(
+            f"/api/v1/users/{target.id}/sessions/{device.id}/block/", format="json"
+        ).status_code
+        == 403
+    )
+
+    session_manager = User.objects.create_user(
+        email="session-manager@example.com", password=PASSWORD
+    )
+    _grant(session_manager, "users.change_user", "security.add_blockentry")
+    manager_client = _client_for(session_manager)
+    blocked = manager_client.post(
+        f"/api/v1/users/{target.id}/sessions/{device.id}/block/", format="json"
+    )
+    assert blocked.status_code == 200, blocked.data
+    unblocked = manager_client.post(
+        f"/api/v1/users/{target.id}/sessions/{device.id}/unblock/", format="json"
+    )
+    assert unblocked.status_code == 200, unblocked.data
+
+    group_change_only = User.objects.create_user(
+        email="group-change-only@example.com", password=PASSWORD
+    )
+    _grant(group_change_only, "auth.change_group")
+    group_client = _client_for(group_change_only)
+    assert (
+        group_client.post(
+            f"/api/v1/permissions/groups/{group.id}/users/",
+            {"user_id": str(target.id)},
+            format="json",
+        ).status_code
+        == 403
+    )
+    _grant(group_change_only, "users.view_user")
+    added = group_client.post(
+        f"/api/v1/permissions/groups/{group.id}/users/",
+        {"user_id": str(target.id)},
+        format="json",
+    )
+    assert added.status_code == 200, added.data

@@ -821,7 +821,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         <ProfileSessions
           userId={user.id}
           onChanged={() => setStatsKey((current) => current + 1)}
-          canManage={canBlock}
+          canManage={canBlock && canEdit}
         />
       </section>
 

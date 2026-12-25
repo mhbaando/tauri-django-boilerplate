@@ -83,7 +83,10 @@ class UserViewSet(PaginatedListMixin, viewsets.ModelViewSet):
         if self.action in {"change_password", "reset_password"}:
             return [HasDjangoPermission("users.change_user")]
         if self.action in {"block_session", "unblock_session"}:
-            return [HasDjangoPermission("security.add_blockentry")]
+            return [
+                HasDjangoPermission("users.change_user"),
+                HasDjangoPermission("security.add_blockentry"),
+            ]
         return super().get_permissions()
 
     @action(detail=True, methods=["post"], url_path="change-password")

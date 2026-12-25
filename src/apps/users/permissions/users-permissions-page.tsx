@@ -632,6 +632,7 @@ export function UsersPermissionsPage() {
                     group={selectedGroup}
                     onChanged={refreshGroups}
                     canManage={canEdit}
+                    canAddUser={canEdit && hasPermission(PERMISSIONS.users.view)}
                   />
                 </div>
               ) : (

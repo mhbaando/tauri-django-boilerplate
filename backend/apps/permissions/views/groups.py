@@ -74,7 +74,12 @@ class GroupViewSet(PaginatedListMixin, viewsets.ModelViewSet):
         return list_groups()
 
     def get_permissions(self):
-        if self.action in {"set_permissions", "add_user", "remove_user"}:
+        if self.action == "add_user":
+            return [
+                HasDjangoPermission("auth.change_group"),
+                HasDjangoPermission("users.view_user"),
+            ]
+        if self.action in {"set_permissions", "remove_user"}:
             return [HasDjangoPermission("auth.change_group")]
         return super().get_permissions()
 

@@ -80,6 +80,7 @@ def test_group_management_and_live_permission_assignment():
         "auth.change_group",
         "auth.delete_group",
         "auth.view_permission",
+        "users.view_user",
     )
     client = _api_client_for(manager)
     target = _plain_user()

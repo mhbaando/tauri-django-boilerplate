@@ -56,10 +56,12 @@ export function GroupUsersPanel({
   group,
   onChanged,
   canManage = true,
+  canAddUser = true,
 }: {
   group: PermissionGroup;
   onChanged: () => void | Promise<void>;
   canManage?: boolean;
+  canAddUser?: boolean;
 }) {
   const confirm = useConfirm();
   const [members, setMembers] = useState<UserRecord[]>([]);
@@ -188,7 +190,7 @@ export function GroupUsersPanel({
   };
 
   const handleAdd = async (candidate: UserRecord) => {
-    if (!canManage || addingId) return;
+    if (!canAddUser || addingId) return;
     setAddingId(candidate.id);
     try {
       await addUserToPermissionGroup(group.id, candidate.id);
@@ -339,7 +341,7 @@ export function GroupUsersPanel({
               <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
               Refresh
             </Button>
-            {canManage && (
+            {canAddUser && (
               <Button
                 type="button"
                 size="sm"
@@ -354,7 +356,7 @@ export function GroupUsersPanel({
         }
       />
 
-      {canManage && (
+      {canAddUser && (
       <Dialog
         open={addOpen}
         onOpenChange={(open) => {
