@@ -50,6 +50,10 @@ Rust/Tauri host  ──spawn/env/kill──►  Django sidecar (loopback only)
 - Auth headers: every authenticated API call needs `Authorization: Bearer <access>` **and** `X-Device-Id: <client device_id>`; refresh also requires `X-Device-Id`. Missing token → 401 envelope; invalid/expired token or device mismatch → 403 envelope.
 - On `RunEvent::Exit`, kill the child. Handle spawn failure with a visible error state, not a silent hang.
 
+### Command module organization
+- Group Tauri commands by feature under `src-tauri/src/commands/<feature>/` with `mod.rs`, shared `types.rs`/`common.rs`, and small files grouped by use case (`users/read.rs`, `users/write.rs`, `users/block.rs`, `users/password.rs`, `users/sessions.rs`; `permissions/groups.rs`, `members.rs`, `group_permissions.rs`, `catalog.rs`; `auth/login.rs`, `session.rs`, `password_reset.rs`; etc.).
+- Register commands in `lib.rs` via their nested module paths (`commands::users::read::users_list`); Tauri keeps the exposed command name equal to the function name, so frontend `invoke` names stay stable.
+
 ## Conventions
 
 ### Rust
