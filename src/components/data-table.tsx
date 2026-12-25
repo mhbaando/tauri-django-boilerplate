@@ -214,7 +214,10 @@ export function DataTable<T>({
         </div>
       )}
 
-      <Table className={fixedLayout ? "table-fixed" : undefined}>
+      <Table
+        className={fixedLayout ? "table-fixed" : undefined}
+        containerClassName={fixedLayout ? "overflow-x-hidden" : undefined}
+      >
         {caption && <TableCaption className="sr-only">{caption}</TableCaption>}
         <TableHeader>
           <TableRow className="bg-muted/40 hover:bg-muted/40">
@@ -232,7 +235,10 @@ export function DataTable<T>({
               </TableHead>
             )}
             {columns.map((column) => (
-              <TableHead key={column.id} className={column.headerClassName}>
+              <TableHead
+                key={column.id}
+                className={cn(column.headerClassName, fixedLayout && "overflow-hidden")}
+              >
                 {column.header}
               </TableHead>
             ))}
@@ -312,7 +318,10 @@ export function DataTable<T>({
                     </TableCell>
                   )}
                   {columns.map((column) => (
-                    <TableCell key={column.id} className={column.className}>
+                    <TableCell
+                      key={column.id}
+                      className={cn(column.className, fixedLayout && "overflow-hidden")}
+                    >
                       {column.truncate ? (
                         <div className="max-w-[220px] truncate">
                           {column.cell(row, rowIndex)}

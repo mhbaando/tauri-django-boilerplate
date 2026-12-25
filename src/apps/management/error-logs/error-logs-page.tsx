@@ -131,7 +131,7 @@ export function ErrorLogsPage() {
     {
       id: "error_type",
       header: "Error / Severity",
-      headerClassName: "w-[15%]",
+      headerClassName: "w-[12%]",
       cell: (log) => (
         <div className="min-w-0 space-y-1 whitespace-normal">
           <div
@@ -152,17 +152,17 @@ export function ErrorLogsPage() {
     {
       id: "message",
       header: "Message / Exception",
-      headerClassName: "w-[22%]",
+      headerClassName: "w-[16%]",
       cell: (log) => (
-        <div className="min-w-0 space-y-0.5 whitespace-normal">
+        <div className="w-full min-w-0 space-y-0.5 whitespace-normal">
           <div
-            className="truncate text-xs text-foreground"
+            className="block truncate text-xs text-foreground"
             title={log.message}
           >
             {log.message || "—"}
           </div>
           <div
-            className="truncate font-mono text-[10px] text-muted-foreground"
+            className="block truncate font-mono text-[10px] text-muted-foreground"
             title={log.exception_class}
           >
             {log.exception_class || "—"}
@@ -173,7 +173,7 @@ export function ErrorLogsPage() {
     {
       id: "request",
       header: "Request",
-      headerClassName: "w-[18%]",
+      headerClassName: "w-[12%]",
       cell: (log) => (
         <div className="min-w-0 space-y-0.5 whitespace-normal">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -203,7 +203,7 @@ export function ErrorLogsPage() {
     {
       id: "actor",
       header: "Actor / Device",
-      headerClassName: "w-[14%]",
+      headerClassName: "w-[11%]",
       cell: (log) => (
         <div className="min-w-0 space-y-0.5 whitespace-normal">
           <div className="truncate text-xs text-foreground" title={log.actor_email}>
@@ -243,7 +243,7 @@ export function ErrorLogsPage() {
     {
       id: "created_at",
       header: "Created",
-      headerClassName: "w-[10%]",
+      headerClassName: "w-[8%]",
       cell: (log) => (
         <span className="block truncate text-xs text-muted-foreground">
           {formatDate(log.created_at)}
