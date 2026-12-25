@@ -349,7 +349,7 @@ export function DataTable<T>({
                 onClick={() => pagination.onPageChange(1)}
                 aria-label="First page"
                 title="First page"
-                className="rounded-[8px]"
+                className="size-8 rounded-[8px]"
               >
                 <ChevronsLeft size={14} strokeWidth={1.75} aria-hidden="true" />
               </Button>
@@ -361,7 +361,7 @@ export function DataTable<T>({
                 onClick={() => pagination.onPageChange(Math.max(1, currentPage - 1))}
                 aria-label="Previous page"
                 title="Previous page"
-                className="rounded-[8px]"
+                className="size-8 rounded-[8px]"
               >
                 <ChevronLeft size={14} strokeWidth={1.75} aria-hidden="true" />
               </Button>
@@ -373,7 +373,7 @@ export function DataTable<T>({
                 onClick={() => pagination.onPageChange(Math.min(totalPages, currentPage + 1))}
                 aria-label="Next page"
                 title="Next page"
-                className="rounded-[8px]"
+                className="size-8 rounded-[8px]"
               >
                 <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
               </Button>
@@ -385,7 +385,7 @@ export function DataTable<T>({
                 onClick={() => pagination.onPageChange(totalPages)}
                 aria-label="Last page"
                 title="Last page"
-                className="rounded-[8px]"
+                className="size-8 rounded-[8px]"
               >
                 <ChevronsRight size={14} strokeWidth={1.75} aria-hidden="true" />
               </Button>

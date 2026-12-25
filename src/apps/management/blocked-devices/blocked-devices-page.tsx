@@ -316,8 +316,15 @@ export function BlockedDevicesPage() {
       id: "status",
       header: "Status",
       cell: (entry) => (
-        <Badge variant={entry.is_active ? "destructive" : "outline"} className="text-[10px]">
-          {entry.is_active ? "Active" : "Unblocked"}
+        <Badge
+          variant="outline"
+          className={
+            entry.is_active
+              ? "border-destructive/30 bg-destructive/10 text-destructive"
+              : "border-primary/30 bg-primary/10 text-primary"
+          }
+        >
+          {entry.is_active ? "Blocked" : "Unblocked"}
         </Badge>
       ),
     },
@@ -333,12 +340,12 @@ export function BlockedDevicesPage() {
           <div className="flex items-center justify-end gap-1.5">
             <Button
               type="button"
-              size="xs"
+              size="sm"
               variant="outline"
               disabled={Boolean(actionId)}
               onClick={() => void handleToggleBlock(entry)}
               aria-label={`${actionLabel} ${entry.value}`}
-              className="rounded-[8px]"
+              className="h-8 gap-1.5 rounded-[8px] px-2.5 text-xs"
             >
               {busy ? (
                 <LoaderCircle size={13} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
@@ -351,12 +358,12 @@ export function BlockedDevicesPage() {
             </Button>
             <Button
               type="button"
-              size="xs"
+              size="sm"
               variant="destructive"
               disabled={Boolean(actionId)}
               onClick={() => void handleDelete(entry)}
               aria-label={`Delete ${entry.value}`}
-              className="rounded-[8px]"
+              className="h-8 gap-1.5 rounded-[8px] px-2.5 text-xs"
             >
               <Trash2 size={13} strokeWidth={1.75} aria-hidden="true" />
               Delete
@@ -504,7 +511,7 @@ export function BlockedDevicesPage() {
               className={selectClass}
             >
               <option value="">All statuses</option>
-              <option value="active">Active</option>
+              <option value="active">Blocked</option>
               <option value="inactive">Unblocked</option>
             </select>
             <select
