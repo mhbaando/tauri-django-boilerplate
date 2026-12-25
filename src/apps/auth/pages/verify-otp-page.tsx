@@ -200,9 +200,6 @@ export function VerifyOtpPage() {
                 </>
               )}
             </span>
-            <span className="font-mono text-[10px] tracking-[0.04em] text-muted-foreground">
-              synced with server
-            </span>
           </div>
         </div>
 
