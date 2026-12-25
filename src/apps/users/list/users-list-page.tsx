@@ -303,27 +303,19 @@ export function UsersListPage() {
               {user.email}
             </span>
           </div>
-          {user.full_name && (
-            <div className="truncate text-[11px] text-muted-foreground" title={user.full_name}>
-              {user.full_name}
-            </div>
-          )}
-          {user.phone && (
-            <div className="truncate font-mono text-[10px] text-muted-foreground">
-              {user.phone}
-            </div>
-          )}
+          <div
+            className="truncate text-[11px] text-muted-foreground"
+            title={user.full_name || undefined}
+          >
+            {user.full_name || "—"}
+          </div>
+          <div
+            className="truncate font-mono text-[10px] text-muted-foreground"
+            title={user.phone || undefined}
+          >
+            {user.phone || "—"}
+          </div>
         </div>
-      ),
-    },
-    {
-      id: "role",
-      header: "Role",
-      headerClassName: "w-[90px]",
-      cell: (user) => (
-        <Badge variant={user.is_staff ? "secondary" : "outline"} className="text-[10px]">
-          {user.is_staff ? "Staff" : "Member"}
-        </Badge>
       ),
     },
     {
