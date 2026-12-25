@@ -350,30 +350,54 @@ Keep logging tests in `apps/audit/tests/`:
 
 ## WebSocket Consumers (Channels)
 
-Test consumers with `channels.testing.WebsocketCommunicator`; keep channel-layer tests lightweight (override `CHANNEL_LAYERS` to `InMemoryChannelLayer` only in tests that do not need cross-process Redis semantics).
+Use `channels.testing.WebsocketCommunicator`; `daphne` is a dev-only dependency required only to import `channels.testing` (never used as the server). Pass an allowed `Origin` header (e.g. `http://localhost`) because `AllowedHostsOriginValidator` rejects missing origins. For post-commit broadcasts use `@pytest.mark.django_db(transaction=True)` and call services via `sync_to_async` inside the async scenario.
 
 ```python
-# apps/items/tests/test_item_consumers.py
+# apps/security/tests/test_security_ws.py
 import pytest
+from asgiref.sync import async_to_sync, sync_to_async
 from channels.testing import WebsocketCommunicator
 from config.asgi import application
+from apps.auth.models import Device
+from apps.auth.services.tokens import issue_tokens_for_device
+from apps.security.services.blocklist import block_user_account
 
 
-@pytest.mark.django_db
-@pytest.mark.asyncio
-async def test_item_consumer_sends_snapshot():
-    communicator = WebsocketCommunicator(application, "/ws/items/")
-    connected, _ = await communicator.connect()
-    assert connected
-    response = await communicator.receive_json_from()
-    assert response["type"] == "items.snapshot"
-    await communicator.disconnect()
+def _communicator():
+    return WebsocketCommunicator(
+        application,
+        "/ws/security/",
+        headers=[(b"origin", b"http://localhost")],
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_blocking_user_closes_live_security_socket(user):
+    device = Device.objects.create(user=user, device_id="ws-device")
+    tokens = issue_tokens_for_device(user=user, device=device)
+
+    async def scenario():
+        comm = _communicator()
+        connected, _ = await comm.connect()
+        assert connected
+        await comm.send_json_to(
+            {"type": "authenticate", "token": tokens["access"], "device_id": "ws-device"}
+        )
+        assert (await comm.receive_json_from(timeout=2))["type"] == "security.authenticated"
+
+        await sync_to_async(block_user_account)(user=user, reason="test")
+        event = await comm.receive_json_from(timeout=3)
+        assert event["type"] == "security.blocked"
+        assert event["scope"] in {"user", "device", "ip"}
+        close_event = await comm.receive_output(timeout=2)
+        assert close_event["type"] == "websocket.close"
+        assert close_event["code"] == 4003
+        await comm.disconnect()
+
+    async_to_sync(scenario)()
 ```
 
-- `@pytest.mark.asyncio` requires `pytest-asyncio` (add it to the dev dependency group when the first consumer is written).
-- With `AllowedHostsOriginValidator` enabled, pass an allowed origin header in the communicator if your test includes an `Origin` header (e.g., `headers=[(b"origin", b"http://localhost")]`).
-- Keep consumer tests focused on handshake, auth/permission denial, message shapes and group broadcasts; test business rules in service tests.
-- HTTP/API tests and consumer tests that touch the DB need PostgreSQL; channel-layer tests need Redis unless they override `CHANNEL_LAYERS` with `InMemoryChannelLayer`.
+Security WS protocol: connect → first message `{"type":"authenticate","token","device_id"}` (no token in query string) → `security.authenticated`; auth failure `security.error` + close 4401; `ping` → `pong`; block pushes `security.blocked` + close 4003. Verify device-only blocks close only that device group while other device sockets stay connected, and blocked device/user cannot authenticate.
 
 ## Commands
 

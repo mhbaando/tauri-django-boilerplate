@@ -60,7 +60,7 @@ backend/
     ├── __init__.py
     ├── auth/                   # implemented: OTP login, devices, device-bound JWT, middleware (label app_auth)
     ├── users/                  # implemented: custom User (BaseModel) + CRUD endpoints
-    ├── security/               # implemented: attempts, blocklist, middleware, staff blocklist API
+    ├── security/               # implemented: attempts, blocklist, middleware, staff API, SecurityConsumer + routing + realtime
     ├── audit/                  # implemented: AuditLog, ErrorLog, RequestAuditMiddleware, retention, staff log APIs
     ├── core/                   # planned: health + app-level helpers
     └── <domain>/               # e.g. items/, orders/, customers/
@@ -589,14 +589,17 @@ apps/security/
 │   └── attempts.py             # record/clear unknown-user & wrong-password attempts
 ├── serializers/blocklist.py    # BlockEntrySerializer, BlockEntryCreateSerializer
 ├── views/blocklist.py          # BlocklistViewSet (List/Create/Destroy; IsAdminUser)
+├── consumers/security.py       # SecurityConsumer: first-message auth, groups, ping/pong, block push + close 4003
+├── routing.py                  # ws/security/ route (included by config/routing.py)
 ├── migrations/
-└── tests/{test_blocking_flow,test_blocklist_api}.py
+└── tests/{test_blocking_flow,test_blocklist_api,test_security_ws}.py
 ```
 
 - `BlockEntry` types: `user` (value = user UUID), `device` (value = client `device_id`), `ip` (normalized via `ipaddress`). Fields: `value`, optional `user` FK, `reason`, `batch_id` (groups auto-block entries), `is_active`, optional `expires_at`, `metadata`; inherits `BaseModel` (UUID pk/timestamps/audit/soft delete).
 - `LoginAttempt` records `UNKNOWN_USER` and `WRONG_PASSWORD` failures (`email`, `ip_address`, `device_id`, optional `user`); counting uses `LOGIN_FAILURE_WINDOW_MINUTES`; successful password login soft-deletes attempts to reset counters. Auto-block failures persist their threshold attempts before raising (service raises after recording/blocking).
 - Automatic rules: 3 unknown-email failures per IP+device within window → block IP + device (`batch_id`); 5 wrong-password failures per existing user within window → deactivate user (`is_active=False`) + block user + all known `Device.device_id`s + current device + current IP in one batch (`reason="wrong_password"`). Below thresholds both wrong password and unknown/deleted/inactive email return generic 401 `"Invalid email or password."`; threshold response is 403 `{"error": true, "Message": "Access denied.", "data": []}`.
 - Blocklist lookup: cache (`BLOCKLIST_CACHE_TTL_SECONDS`, Redis) with DB fallback on miss/error; every block/unblock invalidates the affected cache keys. `BlocklistMiddleware` (before JWT middleware) checks `/api/` except `/api/health/` for blocked `REMOTE_ADDR` IP or blocked `X-Device-Id` header and returns 403 envelope before views (login/OTP included). Blocked users/devices are also rejected in JWT auth, refresh, login, and OTP verification.
+- Realtime WebSocket (`/ws/security/`): `SecurityConsumer`; connect → first message `{"type":"authenticate","token","device_id"}` (10s timeout, no token in URL/query); validates device-bound JWT + IP block; success `security.authenticated` + join groups `security.user.<uuid>`, `security.device.<uuid>`, `security.ip.<sha256(ip)[:32]>`; auth failure `security.error` + close 4401; ping/pong; disconnect discards groups. Any block creation schedules `realtime.schedule_block_notification` via `transaction.on_commit` → `group_send` `security.blocked` to matching groups; consumer forwards `{type:"security.blocked",scope:"user|device|ip",message:"Access denied."}` and closes **4003** immediately — all live user/device/IP sessions disconnect at block commit. Broadcasts only after commit; broadcast failures are logged and never break block creation. Tests use `channels.testing.WebsocketCommunicator` (dev-only `daphne` dependency), an allowed `Origin` header (`http://localhost`), and `@pytest.mark.django_db(transaction=True)` for commit-callback broadcasts.
 - Staff management API (`IsAdminUser` explicit permission override): `GET /api/v1/security/blocklist/` (active entries, optional `?block_type=&value=`), `POST /api/v1/security/blocklist/` `{block_type, value, reason?, expires_at?}` → 201, `DELETE /api/v1/security/blocklist/{id}/` → 200 `data: []` (unblock; unblocking a user entry also deactivates its `batch_id` entries and reactivates the user). Blocklist settings: `UNKNOWN_USER_MAX_ATTEMPTS=3`, `WRONG_PASSWORD_MAX_ATTEMPTS=5`, `LOGIN_FAILURE_WINDOW_MINUTES=15`, `AUTO_BLOCK_TTL_MINUTES=0` (0=permanent), `BLOCKLIST_CACHE_TTL_SECONDS=30`.
 
 **`apps/audit/`** (audit + error logging only):
@@ -890,7 +893,7 @@ REST_FRAMEWORK = {
   ```
 
 - `--env-file .env` loads `DJANGO_SETTINGS_MODULE=config.settings.dev` before `config/asgi.py` runs; without it, `asgi.py` defaults to `config.settings.prod`.
-- Do **not** use `manage.py runserver` for WebSockets in this setup (daphne is intentionally not installed); uvicorn serves `config.asgi:application`.
+- Do **not** use `manage.py runserver` for WebSockets in this setup; uvicorn serves `config.asgi:application`. `daphne` is a dev-only dependency for `channels.testing.WebsocketCommunicator` tests — never add it to `INSTALLED_APPS`/runtime.
 - Production/frozen entrypoint runs `uvicorn.run(application, host="127.0.0.1", port=port)` (no `--reload`, no workers) after migrations; Redis must be reachable at `REDIS_URL` for the channel layer/cache to work.
 - Health check: `GET http://127.0.0.1:<port>/api/health/` → `{"status": "ok"}` (implemented in `apps/core/views/health.py` once apps are created).
 
@@ -1048,6 +1051,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "daphne>=4.2.3",  # dev-only: required to import channels.testing.WebsocketCommunicator; not used as server
     "pytest>=9.2.0",
     "pytest-django>=4.14.0",
     "ruff>=0.17.8",
@@ -1071,4 +1075,4 @@ select = ["E", "F", "I", "UP", "B", "DJ"]
 "**/migrations/*.py" = ["E501", "I001"]
 ```
 
-When PyInstaller packaging starts, add `pyinstaller` to the dev dependency group. Implemented apps live in `apps/{auth,users,security,audit}`; `apps/core` (health) is still planned.
+Dev dependency group includes `daphne` **only** so `channels.testing.WebsocketCommunicator` can be imported in tests; uvicorn remains the ASGI server and daphne must not be added to `INSTALLED_APPS` or frozen. When PyInstaller packaging starts, add `pyinstaller` to the dev dependency group. Implemented apps live in `apps/{auth,users,security,audit}`; `apps/core` (health) is still planned.

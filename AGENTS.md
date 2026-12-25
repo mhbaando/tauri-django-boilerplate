@@ -111,6 +111,7 @@ tauri-django-boilerplate/
 - **Dev mode**: Django runs separately on `127.0.0.1:8000` under uvicorn (via `scripts/dev-backend.sh` or `scripts/dev.sh`); Tauri dev connects to it without spawning a sidecar.
 - **Production**: Django is frozen with PyInstaller and shipped via `bundle.externalBin`, served by **uvicorn (ASGI)**. Rust chooses a free loopback port, passes runtime config via environment variables, and polls `/api/health/`.
 - **WebSockets**: Django Channels + `channels_redis` Redis channel layer; clients connect to `ws://127.0.0.1:<port>/ws/...`. Consumers stay thin and call `services`/`selectors`.
+- **Security realtime channel (`/ws/security/`)**: `apps.security.consumers.SecurityConsumer`; client connects, then sends `{"type": "authenticate", "token": "<access>", "device_id": "<device_id>"}` within `WS_AUTH_TIMEOUT_SECONDS` (10s; token NOT in query string). Server validates device-bound JWT + blocklist (user/device/IP), replies `{"type": "security.authenticated", "user_id", "device_id"}`, joins Channels groups `security.user.<user_uuid>`, `security.device.<device_uuid>`, `security.ip.<sha256(ip)[:32]>`; answers `ping` → `pong`. Any block creation schedules a post-commit broadcast (`transaction.on_commit`) to the matching groups; the consumer pushes `{"type": "security.blocked", "scope": "user|device|ip", "message": "Access denied."}` and immediately closes with WebSocket code **4003** — live sessions/devices are disconnected the moment a block commits (no waiting for token expiry). On auth failure: `security.error` + close 4401. Redis channel layer must be reachable.
 - **Loopback only**: Django must bind `127.0.0.1`, never `0.0.0.0`.
 - **Database**: PostgreSQL (psycopg 3), configured by `POSTGRES_*` env vars. Dev reads them from `backend/.env`; packaged builds receive them from Rust. Generated secrets live in the Tauri app data directory — never inside the app bundle or repo.
 - **Redis**: Django cache + Channels channel layer, configured by `REDIS_URL` (`redis://127.0.0.1:6379/0` in dev).
@@ -154,6 +155,7 @@ Environment variables passed by Rust to Django (target contract):
 | `UNKNOWN_USER_MAX_ATTEMPTS` / `WRONG_PASSWORD_MAX_ATTEMPTS` | Auto-block thresholds: 3 (unknown email) / 5 (wrong password for existing user) |
 | `LOGIN_FAILURE_WINDOW_MINUTES` / `AUTO_BLOCK_TTL_MINUTES` / `BLOCKLIST_CACHE_TTL_SECONDS` | Attempt window 15m, auto-block TTL (0=permanent), blocklist cache TTL 30s |
 | `LOG_RETENTION_DAYS` / `DJANGO_LOG_DIR` / `DJANGO_LOG_LEVEL` | Log retention 90d (DB prune + daily file rotation), log directory (default `backend/logs`, packaged: writable app data dir), log level |
+| `WS_AUTH_TIMEOUT_SECONDS` | Seconds to authenticate a WebSocket before server closes it (default 10, code 4401) |
 
 ## Commands
 
