@@ -114,7 +114,7 @@ backend/
 ## Target Stack
 
 - Python 3.14+, **Django 5.2.20** (pinned exactly; do not upgrade to 6.x), Django REST Framework.
-- `psycopg[binary]` (psycopg 3), `python-dotenv` (loads `backend/.env`), `django-cors-headers`, `django-filter`, `djangorestframework-simplejwt`, `pillow` (ImageField), `channels`, `channels-redis`, `uvicorn[standard]` (ASGI server for dev + frozen sidecar), `pytest-django`, `ruff`, `pyinstaller`.
+- `psycopg[binary]` (psycopg 3), `python-dotenv` (loads `backend/.env`), `django-cors-headers`, `django-filter`, `djangorestframework-simplejwt`, `pillow` (ImageField), `channels`, `channels-redis`, `redis>=7.4,<8` (pinned: redis-py 8 blocking `BZPOPMIN` polls raced `socket_timeout` and raised `TimeoutError`; custom `common.channels.BoilerplateRedisChannelLayer` sets `brpop_timeout=2s` and config uses `socket_timeout=15s`), `uvicorn[standard]` (ASGI server for dev + frozen sidecar), `pytest-django`, `ruff`, `pyinstaller`.
 - Package manager: `uv`.
 - DB: **PostgreSQL** (no SQLite fallback), configured by `POSTGRES_*` env vars.
 - Redis: Django cache + Channels channel layer, configured by `REDIS_URL` (default `redis://127.0.0.1:6379/0`).
