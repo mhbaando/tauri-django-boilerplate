@@ -1,6 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  Activity,
   ArrowLeft,
   Ban,
   Bug,
@@ -43,7 +42,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { fetchAuditLogs } from "@/apps/management/audit-logs/audit-api";
 import { fetchErrorLogs } from "@/apps/management/error-logs/error-api";
@@ -61,10 +59,9 @@ import {
   unblockUser,
   updateUser,
   type UserRecord,
-  type UserSession,
 } from "../list/users-api";
-import { ProfileAuditLogs } from "./profile-audit-logs";
-import { ProfileErrorLogs } from "./profile-error-logs";
+import { ProfileAuditSummary } from "./profile-audit-summary";
+import { ProfileErrorSummary } from "./profile-error-summary";
 import { ProfileSessions } from "./profile-sessions";
 
 function userInitials(user: Pick<UserRecord, "first_name" | "last_name" | "email">): string {
@@ -177,7 +174,6 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionId, setActionId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState("overview");
 
   const [statsKey, setStatsKey] = useState(0);
   const [stats, setStats] = useState({
@@ -186,7 +182,6 @@ export function UsersProfilePage({ userId }: { userId: string }) {
     auditCount: 0,
     errorCount: 0,
   });
-  const [activeSessionsPreview, setActiveSessionsPreview] = useState<UserSession[]>([]);
 
   const [editOpen, setEditOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -240,7 +235,6 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         sessionsResult.status === "fulfilled" ? sessionsResult.value.results : [];
       const totalSessions =
         sessionsResult.status === "fulfilled" ? sessionsResult.value.count : 0;
-      setActiveSessionsPreview(sessions.filter((session) => session.is_active).slice(0, 3));
       setStats({
         activeSessions: sessions.filter((session) => session.is_active).length,
         totalSessions,
@@ -720,211 +714,67 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         />
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList className="h-10 w-full justify-start overflow-x-auto rounded-[10px] bg-muted/70 p-1 sm:w-auto">
-            <TabsTrigger value="overview" className="gap-1.5 rounded-[7px] px-3 text-xs">
-              <User size={13} strokeWidth={1.75} aria-hidden="true" />
-              Overview
-            </TabsTrigger>
-            <TabsTrigger value="sessions" className="gap-1.5 rounded-[7px] px-3 text-xs">
-              <Laptop size={13} strokeWidth={1.75} aria-hidden="true" />
-              Sessions
-              <span className="rounded-full bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
-                {stats.totalSessions}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="audit" className="gap-1.5 rounded-[7px] px-3 text-xs">
-              <ScrollText size={13} strokeWidth={1.75} aria-hidden="true" />
-              Audit Logs
-              <span className="rounded-full bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
-                {stats.auditCount}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="errors" className="gap-1.5 rounded-[7px] px-3 text-xs">
-              <Bug size={13} strokeWidth={1.75} aria-hidden="true" />
-              Error Logs
-              <span className="rounded-full bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
-                {stats.errorCount}
-              </span>
-            </TabsTrigger>
-          </TabsList>
-          <p className="font-mono text-[10px] text-muted-foreground">
-            ID {user.id}
-          </p>
+      <div className="rounded-[12px] border border-border bg-card p-4 sm:p-5">
+        <div className="mb-2 flex items-center gap-2">
+          <span className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-muted text-muted-foreground">
+            <User size={15} strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Profile details</h2>
+            <p className="text-[11px] text-muted-foreground">
+              Account and contact information.
+            </p>
+          </div>
         </div>
+        <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
+          <DetailRow
+            label="Email"
+            value={user.email}
+            icon={<Mail size={12} strokeWidth={1.75} aria-hidden="true" />}
+          />
+          <DetailRow
+            label="Phone"
+            value={user.phone}
+            icon={<Phone size={12} strokeWidth={1.75} aria-hidden="true" />}
+          />
+          <DetailRow label="Full name" value={user.full_name} />
+          <DetailRow label="Status" value={user.is_active ? "Active" : "Blocked"} />
+          <DetailRow label="Role" value={user.is_staff ? "Staff" : "Member"} />
+          <DetailRow
+            label="Created"
+            value={formatDateTime(user.created_at)}
+            icon={<CalendarDays size={12} strokeWidth={1.75} aria-hidden="true" />}
+          />
+          <DetailRow label="Updated" value={formatDateTime(user.updated_at)} />
+          <DetailRow label="User ID" value={user.id} />
+        </div>
+      </div>
 
-        <TabsContent value="overview" className="mt-1">
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
-            <div className="rounded-[12px] border border-border bg-card p-4 sm:p-5">
-              <div className="mb-2 flex items-center gap-2">
-                <span className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-muted text-muted-foreground">
-                  <User size={15} strokeWidth={1.75} aria-hidden="true" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-semibold text-foreground">Profile details</h2>
-                  <p className="text-[11px] text-muted-foreground">
-                    Account and contact information.
-                  </p>
-                </div>
-              </div>
-              <div className="grid gap-x-6 sm:grid-cols-2">
-                <DetailRow
-                  label="Email"
-                  value={user.email}
-                  icon={<Mail size={12} strokeWidth={1.75} aria-hidden="true" />}
-                />
-                <DetailRow
-                  label="Phone"
-                  value={user.phone}
-                  icon={<Phone size={12} strokeWidth={1.75} aria-hidden="true" />}
-                />
-                <DetailRow label="Full name" value={user.full_name} />
-                <DetailRow
-                  label="Status"
-                  value={user.is_active ? "Active" : "Blocked"}
-                />
-                <DetailRow
-                  label="Role"
-                  value={user.is_staff ? "Staff" : "Member"}
-                />
-                <DetailRow
-                  label="Created"
-                  value={formatDateTime(user.created_at)}
-                  icon={<CalendarDays size={12} strokeWidth={1.75} aria-hidden="true" />}
-                />
-                <DetailRow
-                  label="Updated"
-                  value={formatDateTime(user.updated_at)}
-                />
-                <DetailRow label="User ID" value={user.id} />
-              </div>
-            </div>
+      <div className="grid items-stretch gap-4 lg:grid-cols-2">
+        <ProfileAuditSummary userId={user.id} refreshKey={statsKey} />
+        <ProfileErrorSummary userId={user.id} refreshKey={statsKey} />
+      </div>
 
-            <div className="space-y-4">
-              <div className="rounded-[12px] border border-border bg-card p-4 sm:p-5">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-muted text-muted-foreground">
-                      <Activity size={15} strokeWidth={1.75} aria-hidden="true" />
-                    </span>
-                    <div>
-                      <h2 className="text-sm font-semibold text-foreground">
-                        Active sessions
-                      </h2>
-                      <p className="text-[11px] text-muted-foreground">
-                        Devices currently allowed to access the account.
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setActiveTab("sessions")}
-                    className="h-7 shrink-0 rounded-[8px] px-2 text-[11px]"
-                  >
-                    View all
-                  </Button>
-                </div>
-                {activeSessionsPreview.length === 0 ? (
-                  <div className="rounded-[8px] border border-dashed border-border bg-background/50 px-3 py-5 text-center text-xs text-muted-foreground">
-                    No active sessions. Sessions appear after the user signs in on a trusted device.
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {activeSessionsPreview.map((session) => (
-                      <div
-                        key={session.id}
-                        className="flex items-center gap-2.5 rounded-[8px] border border-border bg-background/40 p-2.5"
-                      >
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-border bg-muted text-muted-foreground">
-                          <Laptop size={14} strokeWidth={1.75} aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate text-xs font-medium text-foreground">
-                              {session.device_name || "Unnamed device"}
-                            </span>
-                            {session.is_current && (
-                              <Badge
-                                variant="outline"
-                                className="shrink-0 border-accent/60 bg-accent/15 px-1.5 text-[9px] text-foreground"
-                              >
-                                Current
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="truncate font-mono text-[10px] text-muted-foreground">
-                            {[session.os, session.os_version].filter(Boolean).join(" · ") ||
-                              session.device_id}
-                          </div>
-                        </div>
-                        <Badge
-                          variant="outline"
-                          className="shrink-0 border-primary/30 bg-primary/10 text-primary"
-                        >
-                          Active
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-[12px] border border-border bg-card p-4 sm:p-5">
-                <h2 className="text-sm font-semibold text-foreground">Quick access</h2>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Jump to this user&apos;s security history and diagnostics.
-                </p>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setActiveTab("audit")}
-                    className="h-9 justify-start gap-2 rounded-[8px] text-xs"
-                  >
-                    <ScrollText size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Audit Logs
-                    <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                      {stats.auditCount}
-                    </span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setActiveTab("errors")}
-                    className="h-9 justify-start gap-2 rounded-[8px] text-xs"
-                  >
-                    <Bug size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Error Logs
-                    <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                      {stats.errorCount}
-                    </span>
-                  </Button>
-                </div>
-              </div>
+      <section className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2">
+            <span className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-muted text-muted-foreground">
+              <Laptop size={15} strokeWidth={1.75} aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Sessions &amp; devices</h2>
+              <p className="text-[11px] text-muted-foreground">
+                Current, active, blocked, and previous sessions for this user.
+              </p>
             </div>
           </div>
-        </TabsContent>
-
-        <TabsContent value="sessions" className="mt-1">
-          <ProfileSessions
-            userId={user.id}
-            onChanged={() => setStatsKey((current) => current + 1)}
-          />
-        </TabsContent>
-
-        <TabsContent value="audit" className="mt-1">
-          <ProfileAuditLogs userId={user.id} />
-        </TabsContent>
-
-        <TabsContent value="errors" className="mt-1">
-          <ProfileErrorLogs userId={user.id} />
-        </TabsContent>
-      </Tabs>
+          <p className="font-mono text-[10px] text-muted-foreground">ID {user.id}</p>
+        </div>
+        <ProfileSessions
+          userId={user.id}
+          onChanged={() => setStatsKey((current) => current + 1)}
+        />
+      </section>
 
       <Dialog open={editOpen} onOpenChange={(open) => setEditOpen(open)}>
         <DialogContent className="rounded-2xl border-none p-5 ring-1 ring-border sm:max-w-lg">
