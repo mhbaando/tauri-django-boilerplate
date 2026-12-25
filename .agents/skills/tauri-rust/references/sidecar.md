@@ -20,6 +20,8 @@
 | `POSTGRES_HOST` | PostgreSQL host (default `127.0.0.1`) |
 | `POSTGRES_PORT` | PostgreSQL port (default `5432`) |
 | `REDIS_URL` | Redis URL for Django cache + Channels channel layer |
+| `DJANGO_LOG_DIR` | Writable log directory for Django file logs (Tauri app data dir, e.g. `<app_data_dir>/logs`) |
+| `LOG_RETENTION_DAYS` | Log retention days (default 90) |
 | `DJANGO_SECRET_KEY` | Persisted random key in app data dir (or generated once and stored) |
 | `DJANGO_CORS_ALLOWED_ORIGINS` | Fixed frontend origins (see AGENTS.md) |
 | `DJANGO_AUTH_TOKEN` | Optional random token; Django expects `Authorization: Bearer <token>` / `X-App-Token` |
@@ -85,6 +87,7 @@ pub fn start_or_attach(app: &mut App) -> Result<(), Box<dyn std::error::Error>> 
         // PostgreSQL connection: load from local config and pass
         // POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_HOST, POSTGRES_PORT.
         // Redis: pass REDIS_URL (e.g. redis://127.0.0.1:6379/0) for cache + Channels.
+        // Logs: pass DJANGO_LOG_DIR pointing to a writable app data logs directory.
         .env(
             "DJANGO_CORS_ALLOWED_ORIGINS",
             "tauri://localhost,http://tauri.localhost,https://tauri.localhost",

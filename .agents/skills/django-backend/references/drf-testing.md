@@ -320,6 +320,17 @@ Keep blocking tests in `apps/security/tests/`:
 - Token/middleware: blocked device/user tokens return 403 envelope; unblocking device invalidates cache immediately.
 - Tests that block the current IP must pass `REMOTE_ADDR="10.0.0.x"` on subsequent requests that should bypass the block (including staff management calls), and rely on the autouse `cache.clear()` fixture for isolation.
 
+## Audit / Error Logging Tests
+
+Keep logging tests in `apps/audit/tests/`:
+- Every non-excluded request writes `AuditLog(action="http.request")` with `X-Request-ID` header/request_id, method, path, status_code, duration_ms, IP, device_id; authenticated JWT requests include actor/actor_email (middleware context updated by `DeviceBoundJWTAuthentication`).
+- Exceptions write exactly one `ErrorLog` per request (middleware duplicate suppressed via `request._error_logged`): check error_type/status/message/exception_class/traceback/request_id correlation.
+- Unhandled exceptions escaping a view are caught by `RequestAuditMiddleware`: ErrorLog `unhandled_exception` status 500 + audit request outcome failure, then re-raised.
+- Semantic audit events: users create/update/delete before/after snapshots (no password), auth login/OTP events, security block/unblock; sensitive keys redacted (`sanitize_data`), messages single-line.
+- Staff log APIs are read-only + staff-only: non-staff/unauthenticated → 403/401 envelope; POST/DELETE → 405 envelope; filters (`action`, `actor_email`, `status_code`, ...) + `limit` work; detail GET works (don't slice queryset before `get_object()`).
+- Retention: `call_command("rotate_logs", stdout=StringIO())` hard-deletes AuditLog/ErrorLog older than `LOG_RETENTION_DAYS` (90) in batches, keeps recent rows; `--dry-run` deletes nothing; `--retention-days`/`--batch-size` overrides work. Assert `settings.LOGGING` file handler uses `TimedRotatingFileHandler` with `backupCount == LOG_RETENTION_DAYS`.
+- Logging persistence must never break request handling (services swallow/log persistence failures).
+
 ## DRF Layer Rules (quick reference)
 
 - **Serializers** validate input shape only; `validate_<field>` strips/formats. No `create()`/`update()` overrides that write domain data.

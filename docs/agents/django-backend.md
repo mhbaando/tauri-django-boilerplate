@@ -2,7 +2,7 @@
 
 Stack-specific guidance for coding agents working on `backend/`. Repo-wide rules live in `AGENTS.md`; on-demand operational steps, code examples and the mandatory layer rules live in `.agents/skills/django-backend/`.
 
-> **Status:** Django 5.2.20 + DRF + SimpleJWT project is scaffolded in `backend/` (`config/settings/{base,dev,prod}.py`, PostgreSQL via psycopg 3, Redis cache + Channels layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, `.env` loaded with python-dotenv, `common/` foundation). **Three apps are implemented:** `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware; app label `app_auth`), `apps.users` (custom `users.User` inheriting `BaseModel` + user CRUD), and `apps.security` (failed-attempt tracking, automatic/user blocklist, blocklist middleware, staff block/unblock API). Other apps follow the layer rules below.
+> **Status:** Django 5.2.20 + DRF + SimpleJWT project is scaffolded in `backend/` (`config/settings/{base,dev,prod}.py`, PostgreSQL via psycopg 3, Redis cache + Channels layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, `.env` loaded with python-dotenv, `common/` foundation). **Four apps are implemented:** `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware; app label `app_auth`), `apps.users` (custom `users.User` inheriting `BaseModel` + user CRUD), `apps.security` (failed-attempt tracking, automatic/user blocklist, blocklist middleware, staff block/unblock API), and `apps.audit` (request/action audit logs, error logs, 90-day retention/rotation, staff read-only log APIs). Other apps follow the layer rules below.
 
 ## Role in the Boilerplate
 
@@ -88,6 +88,7 @@ backend/
     ├── auth/                   # implemented: OTP login, devices, device-bound JWT, middleware (label app_auth)
     ├── users/                  # implemented: users.User (BaseModel) + user CRUD
     ├── security/               # implemented: attempts, blocklist, BlocklistMiddleware, staff blocklist API
+    ├── audit/                  # implemented: AuditLog, ErrorLog, RequestAuditMiddleware, retention, staff read-only APIs
     ├── core/                   # planned: health endpoint + app-level helpers
     └── <domain>/               # e.g. items/
         ├── apps.py, admin.py, urls.py
@@ -188,6 +189,18 @@ All JSON responses use one shape:
 - **Settings**: `UNKNOWN_USER_MAX_ATTEMPTS=3`, `WRONG_PASSWORD_MAX_ATTEMPTS=5`, `LOGIN_FAILURE_WINDOW_MINUTES=15`, `AUTO_BLOCK_TTL_MINUTES=0` (0 = permanent until manually unblocked), `BLOCKLIST_CACHE_TTL_SECONDS=30`.
 - **Research note**: OWASP recommends account-scoped lockout counters (used for known users) + central window/threshold, and warns IP/device blocking alone is bypassable/shared-NAT collateral; keep device-bound JWTs + OTP as primary controls; manual unblock/staff visibility + optional TTL mitigate lockout DoS.
 
+### Audit & error logging (implemented)
+
+- **Models** (`apps.audit`, inherit `BaseModel`):
+  - `AuditLog`: `action`, `outcome` (success/failure/denied), `actor` FK + `actor_email` snapshot, `target_type`/`target_id`, `method`, `path`, `status_code`, `duration_ms`, `ip_address`, `device_id`, `request_id` UUID, `message`, `changes` JSON (before/after), `metadata` JSON, `created_at`. Indexes on action/actor/status + created_at.
+  - `ErrorLog`: `severity`, `error_type` (validation/auth/permission/not_found/rate_limit/domain/client/http/server/unhandled), `exception_class`, `message`, `status_code`, `method`, `path`, `actor`/`actor_email`, `ip_address`, `device_id`, `request_id`, `traceback`, `metadata`, `created_at`.
+- **Request middleware** (`apps.audit.middleware.RequestAuditMiddleware`, ordered after `AuthenticationMiddleware` and before `BlocklistMiddleware`): generates `X-Request-ID` response header, stores request context in contextvars (method/path/IP/`X-Device-Id`/user), logs every non-excluded request to `AuditLog` (`action="http.request"`, outcome, status, duration, sanitized query); excluded prefixes: `/api/health/`, `/static/`, `/media/`, `/favicon.ico`. Captures unhandled exceptions to `ErrorLog` + re-raises; logs HTTP >=400 responses not already logged by the exception handler as `http_error`. `DeviceBoundJWTAuthentication` updates request context with the authenticated user/device.
+- **Exception handler wrapper** (`apps.audit.handlers.api_exception_handler`, wired as `REST_FRAMEWORK["EXCEPTION_HANDLER"]`): delegates to `common.exceptions.handlers.api_exception_handler` for the response envelope, then persists an `ErrorLog` for every API exception with request context, actor, status, message, exception class, traceback, and sanitized metadata; marks the underlying request `_error_logged` to prevent middleware duplicates. Log persistence failures are swallowed/logged to Python logging and never break requests.
+- **Explicit audit events** (`apps.audit.services.audit.record_audit`): users create/update/delete with before/after snapshots (no passwords), auth login success/OTP challenge/failed/denied + OTP verified, security block/unblock/user deactivated/reactivated. Sensitive keys (password/token/secret/otp/authorization/code/access/refresh/key) are recursively redacted; messages single-lined against log injection.
+- **Retention & rotation**: `LOG_RETENTION_DAYS=90`; management command `python manage.py rotate_logs [--retention-days N] [--batch-size N] [--dry-run]` hard-deletes `AuditLog`/`ErrorLog` rows older than retention in batches. File logging uses `TimedRotatingFileHandler` at midnight UTC with `backupCount=LOG_RETENTION_DAYS` writing to `LOG_DIR` (`DJANGO_LOG_DIR`, default `backend/logs`; packaged sidecar must pass a writable app-data path). Schedule `rotate_logs` daily.
+- **Read-only staff API** (`IsAdminUser`, explicit override): `GET /api/v1/audit/logs/` (+ `/{id}/`) and `GET /api/v1/audit/errors/` (+ `/{id}/`) with filters (`action`, `outcome`, `actor_email`, `path`, `method`, `status_code`, `request_id`, `target_type`, `target_id`; errors: `error_type`, `severity`, same rest) and `limit` (default 200, max 500). POST/PATCH/DELETE return 405 envelope.
+- **Environment**: `LOG_RETENTION_DAYS=90`, `DJANGO_LOG_DIR`, `DJANGO_LOG_LEVEL=INFO`.
+
 ### Security
 - Loopback only; no `0.0.0.0`, no `"*"` for hosts/CORS.
 - `DEBUG=False` in prod; never commit `.env` (contains the PostgreSQL password) or secrets.
@@ -239,6 +252,7 @@ scripts/build-sidecar.sh
 - [ ] Token security verified: valid access token + matching `X-Device-Id` works; missing/wrong device header, expired/invalid token, refresh token used as access, soft-deleted device/user return 403 envelope from middleware; missing token returns 401 envelope.
 - [ ] User CRUD verified: authenticated create/list/retrieve/update/delete; delete soft-deletes (hidden from `objects`, present in `all_objects`); phone/photo update works (photo via multipart).
 - [ ] All API responses use the envelope: success `{error: false, Message: "Success", data: ...}`; errors `{error: true, Message: ..., data: []}` (including 401/403/404/409/429/validation).
+- [ ] Audit/error logging verified: every non-excluded request creates an `AuditLog` `http.request` with `X-Request-ID`, path/method/status/actor/device/IP/duration; exceptions create exactly one `ErrorLog` per request with traceback; semantic events (`user.created/updated/deleted`, auth events, security block/unblock) record before/after changes with redacted secrets; staff log APIs are read-only + staff-only; `rotate_logs` removes rows older than 90 days in batches and respects `--dry-run`; file handler rotates daily with backupCount 90.
 - [ ] Auto-blocking verified: 3 unknown-email failures block IP+device; 5 wrong-password failures deactivate user and block user+all devices+IP in one batch; successful login resets attempt counters; blocked machine gets 403 envelope from middleware before views; blocked device/user tokens rejected; staff can list/block/unblock via `/api/v1/security/blocklist/`; unblocking user restores user and batch entries; cache invalidates immediately.
 - [ ] URL versioning works: v1 routes resolve under `/api/v1/...` with `request.version == "v1"`; unversioned old routes return 404; `ALLOWED_VERSIONS` matches mounted versions.
 - [ ] CORS success for packaged Tauri origins and dev origin.
