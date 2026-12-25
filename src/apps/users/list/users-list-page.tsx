@@ -511,6 +511,7 @@ export function UsersListPage() {
                   <Shield size={12} strokeWidth={1.75} aria-hidden="true" />
                   Security
                 </DropdownMenuLabel>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => openChangePassword(user)}>
                   <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
                   Change password
