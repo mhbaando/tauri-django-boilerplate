@@ -220,24 +220,23 @@ export function BlockedDevicesPage() {
       ),
     },
     {
-      id: "status",
-      header: "Status",
-      cell: (entry) => (
-        <Badge variant={entry.is_active ? "destructive" : "outline"} className="text-[10px]">
-          {entry.is_active ? "Active" : "Unblocked"}
-        </Badge>
-      ),
-    },
-    {
       id: "value",
       header: "Device / Value",
       cell: (entry) => (
         <div className="min-w-[220px] space-y-0.5 whitespace-normal">
-          <div className="font-mono text-xs text-foreground">{entry.value}</div>
+          <div
+            className="max-w-[220px] truncate font-mono text-xs text-foreground"
+            title={entry.value}
+          >
+            {entry.value}
+          </div>
           {entry.device ? (
             <>
               {entry.device.device_name && (
-                <div className="text-xs font-medium text-foreground">
+                <div
+                  className="max-w-[220px] truncate text-xs font-medium text-foreground"
+                  title={entry.device.device_name}
+                >
                   {entry.device.device_name}
                 </div>
               )}
@@ -294,7 +293,10 @@ export function BlockedDevicesPage() {
     {
       id: "reason",
       header: "Reason",
-      cell: (entry) => entry.reason || "—",
+      truncate: true,
+      cell: (entry) => (
+        <span title={entry.reason || undefined}>{entry.reason || "—"}</span>
+      ),
     },
     {
       id: "expires_at",
@@ -308,6 +310,15 @@ export function BlockedDevicesPage() {
       header: "Created",
       cell: (entry) => (
         <span className="text-xs text-muted-foreground">{formatDate(entry.created_at)}</span>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (entry) => (
+        <Badge variant={entry.is_active ? "destructive" : "outline"} className="text-[10px]">
+          {entry.is_active ? "Active" : "Unblocked"}
+        </Badge>
       ),
     },
     {

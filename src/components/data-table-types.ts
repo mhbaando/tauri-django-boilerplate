@@ -6,6 +6,8 @@ export type DataTableColumn<T> = {
   cell: (row: T, index: number) => ReactNode;
   className?: string;
   headerClassName?: string;
+  /** Truncate long cell values with ellipsis (max-width 220px). */
+  truncate?: boolean;
   /** Optional extractor used by table search. */
   searchValue?: (row: T) => string;
 };

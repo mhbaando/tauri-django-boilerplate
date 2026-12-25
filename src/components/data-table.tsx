@@ -312,7 +312,13 @@ export function DataTable<T>({
                   )}
                   {columns.map((column) => (
                     <TableCell key={column.id} className={column.className}>
-                      {column.cell(row, rowIndex)}
+                      {column.truncate ? (
+                        <div className="max-w-[220px] truncate">
+                          {column.cell(row, rowIndex)}
+                        </div>
+                      ) : (
+                        column.cell(row, rowIndex)
+                      )}
                     </TableCell>
                   ))}
                 </TableRow>
