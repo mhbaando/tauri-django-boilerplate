@@ -1,10 +1,13 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useRouterState } from "@tanstack/react-router";
 import { Copy, Fingerprint, Minus, Network, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
+import { getSession } from "@/apps/auth/session";
 import { BrandMark } from "@/components/brand/logo";
+import { UserMenu } from "@/components/layout/user-menu";
 import { APP_NAME, APP_VERSION } from "@/lib/app-meta";
 import { getDeviceInfo, type DeviceInfo } from "@/lib/device-info";
 import { detectDesktopPlatform, type DesktopPlatform } from "@/lib/platform";
@@ -166,6 +169,8 @@ function PlatformControls({
 }
 
 export function TitleBar() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const hasUser = Boolean(pathname) && getSession() !== null;
   const [platform] = useState<DesktopPlatform>(() => detectDesktopPlatform());
   const [maximized, setMaximized] = useState(false);
   const [device, setDevice] = useState<DeviceInfo>({
@@ -287,15 +292,18 @@ export function TitleBar() {
         </div>
       </div>
 
-      {platform !== "macos" && (
-        <PlatformControls
-          platform={platform}
-          maximized={maximized}
-          onMinimize={handleMinimize}
-          onToggleMaximize={handleToggleMaximize}
-          onClose={handleClose}
-        />
-      )}
+      <div className="flex shrink-0 items-center gap-2">
+        {hasUser && <UserMenu />}
+        {platform !== "macos" && (
+          <PlatformControls
+            platform={platform}
+            maximized={maximized}
+            onMinimize={handleMinimize}
+            onToggleMaximize={handleToggleMaximize}
+            onClose={handleClose}
+          />
+        )}
+      </div>
     </header>
   );
 }

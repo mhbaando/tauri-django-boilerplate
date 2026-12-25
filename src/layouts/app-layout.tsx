@@ -17,7 +17,6 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { useRealtime } from "@/apps/realtime";
-import { UserMenu } from "@/components/layout/user-menu";
 import { cn } from "@/lib/utils";
 
 type NavLinkProps = {
@@ -392,7 +391,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border/70 bg-background/75 px-6 backdrop-blur-md">
+        <header className="flex h-16 shrink-0 items-center gap-4 border-b border-border/70 bg-background/75 px-6 backdrop-blur-md">
           <nav aria-label="Breadcrumb" className="min-w-0">
             <span
               title={breadcrumbPath}
@@ -401,7 +400,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
               {breadcrumbPath}
             </span>
           </nav>
-          <UserMenu />
         </header>
 
         <main className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
