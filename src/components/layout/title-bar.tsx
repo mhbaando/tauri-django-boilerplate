@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 
 import { getSession } from "@/apps/auth/session";
 import { BrandMark } from "@/components/brand/logo";
+import { TitleBarThemeSwitch } from "@/components/layout/theme-switch";
 import { UserMenu } from "@/components/layout/user-menu";
 import { APP_NAME, APP_VERSION } from "@/lib/app-meta";
 import { getDeviceInfo, type DeviceInfo } from "@/lib/device-info";
@@ -293,6 +294,7 @@ export function TitleBar() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
+        {hasUser && <TitleBarThemeSwitch />}
         {hasUser && <UserMenu />}
         {platform !== "macos" && (
           <PlatformControls
