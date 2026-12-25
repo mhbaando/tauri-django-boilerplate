@@ -5,7 +5,6 @@ import {
   ChevronDown,
   Home,
   List,
-  Search,
   Settings,
   ShieldCheck,
   ScrollText,
@@ -18,7 +17,6 @@ import type { ReactNode } from "react";
 import { useRealtime } from "@/apps/realtime";
 import { UserMenu } from "@/components/layout/user-menu";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 type NavLinkProps = {
@@ -148,24 +146,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-background text-foreground">
       <aside className="relative flex w-[272px] shrink-0 flex-col border-r border-sidebar-border/80 bg-[linear-gradient(180deg,var(--sidebar)_0%,color-mix(in_oklch,var(--sidebar)_88%,var(--background))_100%)] text-sidebar-foreground">
-        <div className="px-4 pt-4 pb-2">
-          <div className="relative">
-            <Search
-              size={15}
-              strokeWidth={1.75}
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground/80"
-              aria-hidden="true"
-            />
-            <Input
-              type="search"
-              placeholder="Search workspace…"
-              aria-label="Search"
-              className="h-10 rounded-[10px] border-sidebar-border/75 bg-background/65 pr-3 pl-9 text-xs shadow-none placeholder:text-muted-foreground/70 focus-visible:bg-background"
-            />
-          </div>
-        </div>
-
-        <nav aria-label="Main navigation" className="flex-1 overflow-y-auto px-3 py-3">
+        <nav aria-label="Main navigation" className="flex-1 overflow-y-auto px-3 py-4">
           <div className="mb-2 flex items-center gap-2 px-2">
             <span className="font-mono text-[10px] font-semibold tracking-[0.16em] text-muted-foreground/80 uppercase">
               Workspace
