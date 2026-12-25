@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import timedelta
 
@@ -15,6 +16,7 @@ from apps.users.models import User
 from common.exceptions import AccessDeniedError, ValidationError
 
 OTP_LENGTH = 6
+logger = logging.getLogger(__name__)
 
 
 def generate_otp_code() -> str:
@@ -53,6 +55,8 @@ def send_otp_code(*, user: User, code: str) -> None:
             recipient_list=[user.email],
             fail_silently=False,
         )
+        if settings.DEBUG:
+            logger.info("DEV ONLY OTP for %s: %s", user.email, code)
         return
     raise ValidationError("Unsupported OTP delivery channel.")
 

@@ -35,6 +35,8 @@ def send_password_reset_code(*, user: User, code: str) -> None:
         recipient_list=[user.email],
         fail_silently=False,
     )
+    if settings.DEBUG:
+        logger.info("DEV ONLY password reset code for %s: %s", user.email, code)
 
 
 def request_password_reset(*, email: str, ip_address: str | None = None) -> None:
