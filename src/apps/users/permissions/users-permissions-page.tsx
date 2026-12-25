@@ -488,7 +488,7 @@ export function UsersPermissionsPage() {
               <div
                 role="tablist"
                 aria-label="Group sections"
-                className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-border bg-card p-1.5 sm:flex sm:w-fit"
+                className="grid w-full grid-cols-2 gap-1.5 rounded-[12px] border border-border bg-card p-1.5"
               >
                 <button
                   type="button"
@@ -498,7 +498,7 @@ export function UsersPermissionsPage() {
                   aria-selected={activeTab === "users"}
                   onClick={() => setActiveTab("users")}
                   className={cn(
-                    "group flex min-w-0 items-center gap-2.5 rounded-[9px] px-3.5 py-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:min-w-[190px]",
+                    "group flex min-w-0 flex-1 items-center gap-2.5 rounded-[9px] px-3.5 py-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                     activeTab === "users"
                       ? "bg-primary text-primary-foreground shadow-sm"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -549,7 +549,7 @@ export function UsersPermissionsPage() {
                   aria-selected={activeTab === "permissions"}
                   onClick={() => setActiveTab("permissions")}
                   className={cn(
-                    "group flex min-w-0 items-center gap-2.5 rounded-[9px] px-3.5 py-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:min-w-[210px]",
+                    "group flex min-w-0 flex-1 items-center gap-2.5 rounded-[9px] px-3.5 py-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                     activeTab === "permissions"
                       ? "bg-primary text-primary-foreground shadow-sm"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
