@@ -107,3 +107,6 @@ bun tauri build   # when packaging/sidecar/config changed
 - Blocking the main thread while waiting for health — use `tauri::async_runtime::spawn` / async command.
 - Leaving orphaned Django processes on quit or crash; always kill the child and consider a startup cleanup.
 - Enabling broad shell/fs permissions instead of narrow scopes.
+
+
+- `make dev` (repo root): runs Django uvicorn (`backend/`, port 8000) and `bun run tauri dev` together via `scripts/dev.sh`, with `[django]` / `[tauri]` prefixed logs combined in one terminal and shared cleanup on exit/Ctrl-C.

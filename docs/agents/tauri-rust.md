@@ -113,3 +113,6 @@ scripts/build-sidecar.sh
 - Sidecar lifecycle, env table, packaging, smoke checklist: `.agents/skills/tauri-rust/references/sidecar.md`
 - Rust style, errors, async, tests: `.agents/skills/tauri-rust/references/rust-conventions.md`
 - Cross-stack contract: `AGENTS.md`
+
+
+- `make dev` (repo root): runs Django uvicorn (`backend/`, port 8000) and `bun run tauri dev` together via `scripts/dev.sh`, with `[django]` / `[tauri]` prefixed logs combined in one terminal and shared cleanup on exit/Ctrl-C.

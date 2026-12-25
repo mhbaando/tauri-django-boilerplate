@@ -176,6 +176,9 @@ bun run lint
 bun run tauri dev
 bun run tauri build
 
+# Both Django + Tauri in one terminal, combined prefixed logs
+make dev
+
 # Rust (from src-tauri/)
 cargo fmt --check
 cargo clippy --all-targets --all-features -- -D warnings
