@@ -3,6 +3,7 @@ import {
   Ban,
   Bug,
   ChevronDown,
+  ChevronRight,
   Home,
   List,
   PanelLeftClose,
@@ -376,11 +377,19 @@ export function AppLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border px-6">
-          <div className="flex items-center gap-2 font-mono text-xs tracking-[0.08em] text-muted-foreground uppercase">
-            <span>Workspace</span>
-            <span aria-hidden="true">/</span>
-            <span className="text-foreground">
+        <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border/70 bg-background/75 px-6 backdrop-blur-md">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2.5 text-xs">
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border/65 bg-card/70 px-2.5 py-1 font-mono text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase shadow-sm">
+              <Home size={11} strokeWidth={1.75} aria-hidden="true" />
+              Workspace
+            </span>
+            <ChevronRight
+              size={13}
+              strokeWidth={1.75}
+              className="shrink-0 text-muted-foreground/45"
+              aria-hidden="true"
+            />
+            <span className="truncate text-sm font-medium tracking-[-0.005em] text-foreground">
               {pathname === "/"
                 ? "Home"
                 : pathname.startsWith("/users/permissions")
@@ -397,7 +406,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                           ? "Management / Error Logs"
                           : "Home"}
             </span>
-          </div>
+          </nav>
           <UserMenu />
         </header>
 

@@ -157,7 +157,7 @@ export function UserMenu() {
         <Button
           type="button"
           variant="ghost"
-          className="h-10 gap-1.5 rounded-full pr-2 pl-1 hover:bg-muted"
+          className="h-10 gap-2 rounded-full border border-border/65 bg-card/70 py-1 pr-3 pl-1.5 shadow-sm backdrop-blur-sm transition-colors hover:bg-muted/70"
           aria-label="Open account menu"
         >
           <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted font-mono text-[10px] text-muted-foreground">
