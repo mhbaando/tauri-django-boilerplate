@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,7 @@ use super::jwt::needs_refresh;
 use super::secure_store::{SecureTokenStore, StoredTokens};
 
 const ACCESS_REFRESH_SKEW_SECONDS: u64 = 30;
+const BOOT_TIMEOUT_SECONDS: u64 = 4;
 
 #[derive(Debug, Serialize)]
 struct RefreshBody<'a> {
@@ -176,7 +178,20 @@ impl AuthSession {
     }
 
     /// Splash bootstrap: block check + session validation + automatic refresh.
+    /// Bounded so a slow/unreachable backend never stalls the splash screen.
     pub async fn bootstrap(&self) -> BootStatus {
+        match tokio::time::timeout(
+            Duration::from_secs(BOOT_TIMEOUT_SECONDS),
+            self.bootstrap_inner(),
+        )
+        .await
+        {
+            Ok(status) => status,
+            Err(_) => BootStatus::Unauthenticated,
+        }
+    }
+
+    async fn bootstrap_inner(&self) -> BootStatus {
         match self.load_tokens() {
             Ok(Some(_)) => self.bootstrap_with_tokens().await,
             Ok(None) => self.check_public_access().await,
