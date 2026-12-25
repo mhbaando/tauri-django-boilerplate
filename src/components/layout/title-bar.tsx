@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useRouterState } from "@tanstack/react-router";
-import { Copy, Fingerprint, Minus, Network, Square, X } from "lucide-react";
+import { Clock, Copy, Fingerprint, Minus, Network, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -186,8 +186,9 @@ function CurrentTime() {
     <time
       dateTime={now.toISOString()}
       aria-label="Current time"
-      className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 font-mono text-2xl leading-none font-semibold tracking-[-0.02em] text-primary tabular-nums select-none"
+      className="pointer-events-none absolute top-1/2 left-1/2 z-10 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full border border-border/65 bg-card/65 px-3 py-1.5 font-mono text-[15px] leading-none font-semibold tracking-[0.02em] text-primary tabular-nums shadow-sm backdrop-blur-sm select-none"
     >
+      <Clock size={12} strokeWidth={1.75} className="text-primary/75" aria-hidden="true" />
       {time}
     </time>
   );
