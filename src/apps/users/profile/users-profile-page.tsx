@@ -586,7 +586,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
           <div
             role="toolbar"
             aria-label="User actions"
-            className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4"
+            className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4"
           >
             <Button
               type="button"
@@ -618,8 +618,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
               )}
               Delete
             </Button>
-            <div className="ml-auto">
-              <DropdownMenu>
+            <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     type="button"
@@ -681,7 +680,6 @@ export function UsersProfilePage({ userId }: { userId: string }) {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-            </div>
           </div>
         </div>
       </div>
