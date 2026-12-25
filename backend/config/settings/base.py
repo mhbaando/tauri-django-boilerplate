@@ -38,6 +38,26 @@ def env_list(name: str) -> list[str]:
     return [item.strip() for item in os.environ.get(name, "").split(",") if item.strip()]
 
 
+# API rate limiting (Redis fixed windows via Django cache). Applied to all /api/
+# requests before Blocklist/JWT/DRF so public and private endpoints are covered.
+RATE_LIMIT_ENABLED = env_bool("RATE_LIMIT_ENABLED", True)
+RATE_LIMIT_POLICIES = {
+    "global_ip": os.environ.get("RATE_LIMIT_GLOBAL_IP", "300/min"),
+    "global_device": os.environ.get("RATE_LIMIT_GLOBAL_DEVICE", "120/min"),
+    "auth_login": os.environ.get("RATE_LIMIT_AUTH_LOGIN", "12/min"),
+    "auth_otp_verify": os.environ.get("RATE_LIMIT_AUTH_OTP_VERIFY", "12/min"),
+    "auth_refresh": os.environ.get("RATE_LIMIT_AUTH_REFRESH", "20/min"),
+    "auth_password_reset_request": os.environ.get(
+        "RATE_LIMIT_AUTH_PASSWORD_RESET_REQUEST", "6/min"
+    ),
+    "auth_password_reset_confirm": os.environ.get(
+        "RATE_LIMIT_AUTH_PASSWORD_RESET_CONFIRM", "10/min"
+    ),
+    "auth_session_status": os.environ.get("RATE_LIMIT_AUTH_SESSION_STATUS", "30/min"),
+    "health": os.environ.get("RATE_LIMIT_HEALTH", "60/min"),
+}
+
+
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "unsafe-dev-only-key")
 
@@ -80,6 +100,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "apps.audit.middleware.RequestAuditMiddleware",
+    "common.rate_limit.middleware.ApiRateLimitMiddleware",
     "apps.security.middleware.BlocklistMiddleware",
     "apps.auth.middleware.JWTAuthenticationMiddleware",
     "common.cache.middleware.ResponseCacheMiddleware",
@@ -195,9 +216,6 @@ REST_FRAMEWORK = {
     ],
     "EXCEPTION_HANDLER": "apps.audit.handlers.api_exception_handler",
     "DEFAULT_PAGINATION_CLASS": "common.pagination.CustomPageNumberPagination",
-    "DEFAULT_THROTTLE_RATES": {
-        "session_status": "30/min",
-    },
     # URL path versioning: /api/v1/..., /api/v2/...
     "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.URLPathVersioning",
     "DEFAULT_VERSION": "v1",

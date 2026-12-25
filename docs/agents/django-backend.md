@@ -316,3 +316,14 @@ Password recovery endpoints: public `POST /api/v1/auth/password-reset/request/` 
 
 
 Splash/session probe: public `GET /api/v1/auth/session/status/` (under `/api/v1/auth/`, so JWT middleware is exempt; BlocklistMiddleware still applies and returns 403 `Access denied.` for blocked devices/IPs). Without Bearer token → `{authenticated: false}`. With Bearer token + `X-Device-Id`, validates via `authenticate_access_token`: valid → `{authenticated: true, device_id}`, invalid/expired/mismatch → `{authenticated: false}`, blocked user → 403 `Access denied.`.
+
+
+## Rate limiting
+
+Implemented in `common/rate_limit/` as middleware rather than view-only DRF throttles, because DRF throttles run after authentication/permissions and never see requests short-circuited by `BlocklistMiddleware` or `JWTAuthenticationMiddleware`.
+
+- `common/rate_limit/middleware.py`: `ApiRateLimitMiddleware` runs after `RequestAuditMiddleware` and before `BlocklistMiddleware`, applying layered checks to every `/api/` request (except CORS preflight `OPTIONS`): global per-IP → global per-device (`X-Device-Id`) → endpoint-scoped policy keyed by client IP.
+- `common/rate_limit/services.py`: atomic fixed-window counters via Django cache Redis `cache.add` + `cache.incr` on time-bucketed, SHA-256-hashed identity keys. Cache failures fail open and log a warning (rate limiting is defense-in-depth; auth/blocklist remain active).
+- `common/rate_limit/policies.py`: DRF-style rate strings (`N/s|min|h|day`) with env-configurable policies in settings: `RATE_LIMIT_GLOBAL_IP`, `RATE_LIMIT_GLOBAL_DEVICE`, `RATE_LIMIT_AUTH_LOGIN`, `RATE_LIMIT_AUTH_OTP_VERIFY`, `RATE_LIMIT_AUTH_REFRESH`, `RATE_LIMIT_AUTH_PASSWORD_RESET_REQUEST`, `RATE_LIMIT_AUTH_PASSWORD_RESET_CONFIRM`, `RATE_LIMIT_AUTH_SESSION_STATUS`, `RATE_LIMIT_HEALTH`; toggle with `RATE_LIMIT_ENABLED`.
+- Rejections return `429` in the standard envelope with `Retry-After` and `X-RateLimit-Policy/Limit/Remaining/Reset` headers; allowed responses include the same rate headers for the tightest policy applied. 429s are persisted by audit/error logging middleware.
+- If a trusted reverse proxy is introduced, update client-IP extraction explicitly (currently `REMOTE_ADDR` only; never trust spoofable `X-Forwarded-For`).
