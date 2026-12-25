@@ -3,13 +3,13 @@ import { ArrowLeft, Clock, LoaderCircle, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { FormMessage } from "@/components/form-message";
+import { FormMessage } from "../components/form-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { OtpInput } from "@/features/auth/components/otp-input";
-import { login, verifyOtp } from "@/features/auth/api";
-import { formatCountdown, useServerCountdown } from "@/features/auth/countdown";
-import { getDeviceMetadata } from "@/features/auth/device";
+import { OtpInput } from "../components/otp-input";
+import { login, verifyOtp } from "../api";
+import { formatCountdown, useServerCountdown } from "../countdown";
+import { getDeviceMetadata } from "../device";
 import {
   clearPendingOtp,
   clearPendingPassword,
@@ -19,8 +19,8 @@ import {
   saveSession,
   saveSessionFromLogin,
   setPendingPassword,
-} from "@/features/auth/session";
-import type { PendingOtp } from "@/features/auth/types";
+} from "../session";
+import type { PendingOtp } from "../types";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { ApiError } from "@/lib/api-client";
 

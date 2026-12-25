@@ -18,7 +18,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { clearPendingOtp, clearPendingPassword, clearSession } from "@/features/auth/session";
+import { clearPendingOtp, clearPendingPassword, clearSession } from "@/apps/auth/session";
 
 type NavItem = {
   label: string;

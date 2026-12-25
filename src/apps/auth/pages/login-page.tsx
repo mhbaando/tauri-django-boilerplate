@@ -3,19 +3,19 @@ import { ArrowRight, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { FormMessage } from "@/components/form-message";
-import { PasswordInput } from "@/components/password-input";
+import { FormMessage } from "../components/form-message";
+import { PasswordInput } from "../components/password-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { login } from "@/features/auth/api";
-import { getDeviceMetadata } from "@/features/auth/device";
+import { login } from "../api";
+import { getDeviceMetadata } from "../device";
 import {
   clearPendingOtp,
   clearPendingPassword,
   savePendingOtp,
   saveSessionFromLogin,
   setPendingPassword,
-} from "@/features/auth/session";
+} from "../session";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { ApiError } from "@/lib/api-client";
 

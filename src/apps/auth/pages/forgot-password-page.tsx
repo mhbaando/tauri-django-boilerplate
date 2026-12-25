@@ -3,7 +3,7 @@ import { ArrowLeft, LoaderCircle, MailCheck } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { FormMessage } from "@/components/form-message";
+import { FormMessage } from "../components/form-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePageTitle } from "@/hooks/use-page-title";

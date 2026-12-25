@@ -1,6 +1,6 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 
-import { hasSession } from "@/features/auth/session";
+import { hasSession } from "@/apps/auth/session";
 import { AppLayout } from "@/layouts/app-layout";
 
 export const Route = createFileRoute("/_app")({

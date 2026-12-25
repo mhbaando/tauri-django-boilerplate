@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { ForgotPasswordPage } from "@/pages/forgot-password-page";
+import { ForgotPasswordPage } from "@/apps/auth/pages/forgot-password-page";
 
 export const Route = createFileRoute("/_auth/forgot-password")({
   component: ForgotPasswordPage,

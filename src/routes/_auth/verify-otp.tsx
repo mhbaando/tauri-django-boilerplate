@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { getPendingOtp } from "@/features/auth/session";
-import { VerifyOtpPage } from "@/pages/verify-otp-page";
+import { getPendingOtp } from "@/apps/auth/session";
+import { VerifyOtpPage } from "@/apps/auth/pages/verify-otp-page";
 
 export const Route = createFileRoute("/_auth/verify-otp")({
   beforeLoad: () => {
