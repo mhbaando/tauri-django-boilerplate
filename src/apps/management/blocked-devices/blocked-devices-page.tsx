@@ -230,10 +230,66 @@ export function BlockedDevicesPage() {
     },
     {
       id: "value",
-      header: "Value",
+      header: "Device / Value",
       cell: (entry) => (
-        <span className="font-mono text-xs text-foreground">{entry.value}</span>
+        <div className="min-w-[220px] space-y-0.5 whitespace-normal">
+          <div className="font-mono text-xs text-foreground">{entry.value}</div>
+          {entry.device ? (
+            <>
+              {entry.device.device_name && (
+                <div className="text-xs font-medium text-foreground">
+                  {entry.device.device_name}
+                </div>
+              )}
+              {entry.device.user_email && (
+                <div className="text-[11px] text-muted-foreground">
+                  {entry.device.user_email}
+                </div>
+              )}
+            </>
+          ) : (
+            entry.block_type === "device" && (
+              <div className="text-[11px] text-muted-foreground">No device record found</div>
+            )
+          )}
+        </div>
       ),
+    },
+    {
+      id: "os",
+      header: "OS / Version",
+      cell: (entry) =>
+        entry.device ? (
+          <div className="space-y-0.5 whitespace-normal">
+            <div className="text-xs text-foreground">
+              {[entry.device.os || entry.device.platform, entry.device.os_version]
+                .filter(Boolean)
+                .join(" · ") || "—"}
+            </div>
+            <div className="font-mono text-[10px] text-muted-foreground">
+              app {entry.device.app_version || "—"}
+            </div>
+          </div>
+        ) : (
+          "—"
+        ),
+    },
+    {
+      id: "network",
+      header: "IP / MAC",
+      cell: (entry) =>
+        entry.device ? (
+          <div className="space-y-0.5 whitespace-normal">
+            <div className="font-mono text-xs text-foreground">
+              {entry.device.last_ip || "—"}
+            </div>
+            <div className="font-mono text-[10px] text-muted-foreground">
+              {entry.device.mac_address || "—"}
+            </div>
+          </div>
+        ) : (
+          "—"
+        ),
     },
     {
       id: "reason",

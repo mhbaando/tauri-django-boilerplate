@@ -2,11 +2,26 @@ import { invokeCommand } from "@/lib/tauri-command";
 
 export type BlockType = "device" | "ip" | "user";
 
+export type BlockEntryDevice = {
+  id: string;
+  device_id: string;
+  device_name: string;
+  platform: string;
+  os: string;
+  os_version: string;
+  app_version: string;
+  mac_address: string;
+  last_ip: string | null;
+  last_used_at: string | null;
+  user_email: string | null;
+};
+
 export type BlockEntry = {
   id: string;
   block_type: BlockType | string;
   value: string;
   user: string | null;
+  device: BlockEntryDevice | null;
   reason: string;
   batch_id: string | null;
   is_active: boolean;

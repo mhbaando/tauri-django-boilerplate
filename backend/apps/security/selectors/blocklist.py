@@ -51,10 +51,21 @@ def list_block_entries(
     if search:
         query = search.strip()
         if query:
+            from apps.auth.models import Device
+
+            matched_device_ids = Device.objects.filter(
+                Q(device_id__icontains=query)
+                | Q(device_name__icontains=query)
+                | Q(os__icontains=query)
+                | Q(os_version__icontains=query)
+                | Q(app_version__icontains=query)
+                | Q(mac_address__icontains=query)
+            ).values_list("device_id", flat=True)
             queryset = queryset.filter(
                 Q(value__icontains=query)
                 | Q(reason__icontains=query)
                 | Q(block_type__icontains=query)
+                | Q(value__in=matched_device_ids)
             )
     if status == "active":
         queryset = queryset.filter(effective_active)

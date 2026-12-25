@@ -1,9 +1,33 @@
 from rest_framework import serializers
 
+from apps.auth.models import Device
 from apps.security.models import BlockEntry
 
 
+class BlockEntryDeviceSerializer(serializers.ModelSerializer):
+    user_email = serializers.EmailField(source="user.email", read_only=True)
+
+    class Meta:
+        model = Device
+        fields = [
+            "id",
+            "device_id",
+            "device_name",
+            "platform",
+            "os",
+            "os_version",
+            "app_version",
+            "mac_address",
+            "last_ip",
+            "last_used_at",
+            "user_email",
+        ]
+        read_only_fields = fields
+
+
 class BlockEntrySerializer(serializers.ModelSerializer):
+    device = serializers.SerializerMethodField()
+
     class Meta:
         model = BlockEntry
         fields = [
@@ -11,6 +35,7 @@ class BlockEntrySerializer(serializers.ModelSerializer):
             "block_type",
             "value",
             "user",
+            "device",
             "reason",
             "batch_id",
             "is_active",
@@ -20,6 +45,21 @@ class BlockEntrySerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_device(self, obj):
+        if obj.block_type != BlockEntry.BlockType.DEVICE:
+            return None
+        devices = self.context.get("devices")
+        if devices is not None:
+            device = devices.get(obj.value)
+        else:
+            device = (
+                Device.objects.select_related("user")
+                .filter(device_id=obj.value)
+                .order_by("-last_used_at", "-created_at")
+                .first()
+            )
+        return BlockEntryDeviceSerializer(device).data if device is not None else None
 
 
 class BlockEntryCreateSerializer(serializers.Serializer):

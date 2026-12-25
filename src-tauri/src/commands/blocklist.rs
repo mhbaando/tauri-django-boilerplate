@@ -6,12 +6,38 @@ use crate::api::ApiError;
 use crate::auth::AuthSession;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlockEntryDeviceDto {
+    pub id: String,
+    pub device_id: String,
+    #[serde(default)]
+    pub device_name: String,
+    #[serde(default)]
+    pub platform: String,
+    #[serde(default)]
+    pub os: String,
+    #[serde(default)]
+    pub os_version: String,
+    #[serde(default)]
+    pub app_version: String,
+    #[serde(default)]
+    pub mac_address: String,
+    #[serde(default)]
+    pub last_ip: Option<String>,
+    #[serde(default)]
+    pub last_used_at: Option<String>,
+    #[serde(default)]
+    pub user_email: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlockEntryDto {
     pub id: String,
     pub block_type: String,
     pub value: String,
     #[serde(default)]
     pub user: Option<String>,
+    #[serde(default)]
+    pub device: Option<BlockEntryDeviceDto>,
     #[serde(default)]
     pub reason: String,
     #[serde(default)]

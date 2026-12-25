@@ -148,3 +148,50 @@ def test_staff_delete_block_entry_removes_from_active_and_soft_deletes(
 
     allowed = _login(api_client, email=user.email, password=PASSWORD, device_id="delete-me-device")
     assert allowed.status_code == 200
+
+
+@pytest.mark.django_db
+def test_blocklist_list_includes_device_metadata(api_client, user):
+    from apps.auth.models import Device
+
+    staff = User.objects.create_user(
+        email="staff-meta@example.com",
+        password=PASSWORD,
+        is_staff=True,
+    )
+    staff.user_permissions.set(Permission.objects.all())
+    staff_client = APIClient()
+    staff_client.force_authenticate(staff)
+
+    Device.objects.create(
+        user=user,
+        device_id="meta-device-id",
+        device_name="Meta Laptop",
+        platform="macos",
+        os="macos",
+        os_version="26.6.2",
+        app_version="0.1.0",
+        mac_address="AA:BB:CC:DD:EE:FF",
+        last_ip="192.168.1.77",
+        created_by=user,
+        updated_by=user,
+    )
+    created = staff_client.post(
+        "/api/v1/security/blocklist/",
+        {"block_type": "device", "value": "meta-device-id", "reason": "lost"},
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+
+    listing = staff_client.get("/api/v1/security/blocklist/?search=Meta")
+    assert listing.status_code == 200
+    results = listing.json()["data"]["results"]
+    assert len(results) == 1
+    device = results[0]["device"]
+    assert device["device_name"] == "Meta Laptop"
+    assert device["os"] == "macos"
+    assert device["os_version"] == "26.6.2"
+    assert device["app_version"] == "0.1.0"
+    assert device["last_ip"] == "192.168.1.77"
+    assert device["mac_address"] == "AA:BB:CC:DD:EE:FF"
+    assert device["user_email"] == user.email

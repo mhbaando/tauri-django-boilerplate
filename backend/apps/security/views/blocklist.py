@@ -1,6 +1,8 @@
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 
+from apps.auth.models import Device
+from apps.security.models import BlockEntry
 from apps.security.selectors.blocklist import list_block_entries
 from apps.security.serializers.blocklist import (
     BlockEntryCreateSerializer,
@@ -35,7 +37,23 @@ class BlocklistViewSet(
 
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
-        return self.paginated_list_response(request, queryset)
+        paginator = self.pagination_class()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        device_ids = [row.value for row in page if row.block_type == BlockEntry.BlockType.DEVICE]
+        devices = {}
+        if device_ids:
+            for device in (
+                Device.objects.select_related("user")
+                .filter(device_id__in=device_ids)
+                .order_by("-last_used_at", "-created_at")
+            ):
+                devices.setdefault(device.device_id, device)
+        serializer = self.get_serializer(
+            page,
+            many=True,
+            context={**self.get_serializer_context(), "devices": devices},
+        )
+        return paginator.get_paginated_response(serializer.data)
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
