@@ -238,27 +238,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <nav
           aria-label="Main navigation"
           className={cn(
-            "flex-1 overflow-y-auto py-4 transition-[padding] duration-300",
+            "flex-1 overflow-y-auto py-3 transition-[padding] duration-300",
             sidebarCollapsed ? "px-2.5" : "px-3",
           )}
         >
-          {sidebarCollapsed ? (
-            <div
-              aria-hidden="true"
-              className="mx-auto mb-2 h-px w-6 bg-sidebar-border/80"
-            />
-          ) : (
-            <div className="mb-2 flex items-center gap-2 px-2">
-              <span className="font-mono text-[10px] font-semibold tracking-[0.16em] text-muted-foreground/80 uppercase">
-                Workspace
-              </span>
-              <span
-                aria-hidden="true"
-                className="h-px flex-1 bg-gradient-to-r from-sidebar-border to-transparent"
-              />
-            </div>
-          )}
-
           <div className="space-y-1">
             <NavLink
               to="/"
