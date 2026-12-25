@@ -1,6 +1,6 @@
 # Django Layout, Layering, Shared Building Blocks & Settings
 
-This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/`, `backend/apps/`) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI. **Two apps are implemented:** `apps.auth` (JWT login/refresh/verify only; AppConfig label `app_auth`) and `apps.users` (custom `users.User` inheriting `BaseModel` with phone/photo fields + user CRUD only). Follow this layout for every new app and use them as references.
+This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/`, `backend/apps/`) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI. **Two apps are implemented:** `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware; AppConfig label `app_auth`) and `apps.users` (custom `users.User` inheriting `BaseModel` with phone/photo fields + user CRUD only). Follow this layout for every new app and use them as references.
 
 ## Top-Level Layout
 
@@ -58,7 +58,7 @@ backend/
 │   └── constants.py
 └── apps/
     ├── __init__.py
-    ├── auth/                   # implemented: JWT login/refresh/verify (label app_auth)
+    ├── auth/                   # implemented: OTP login, devices, device-bound JWT, middleware (label app_auth)
     ├── users/                  # implemented: custom User (BaseModel) + CRUD endpoints
     ├── core/                   # planned: health + app-level helpers
     └── <domain>/               # e.g. items/, orders/, customers/
@@ -360,16 +360,10 @@ urlpatterns = [
 ```python
 # config/api/v1/urls.py
 from django.urls import include, path
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
-    TokenVerifyView,
-)
 
 urlpatterns = [
-    path("auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
-    path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
-    path("auth/token/verify/", TokenVerifyView.as_view(), name="token_verify"),
+    path("auth/", include("apps.auth.urls")),
+    path("", include("apps.users.urls")),
     # path("", include("apps.items.urls")),
 ]
 ```
@@ -537,19 +531,27 @@ error_response(message="Error", *, data=None, status=400, headers=None)
 
 ### Implemented reference apps
 
-**`apps.auth/`** (JWT only; AppConfig `label = "app_auth"` to avoid clash with `django.contrib.auth`):
+**`apps/auth/`** (authentication only; AppConfig `label = "app_auth"` to avoid clash with `django.contrib.auth`):
 
 ```text
 apps/auth/
 ├── apps.py                     # name="apps.auth", label="app_auth"
-├── urls.py                     # token/, token/refresh/, token/verify/ (mounted at /api/v1/auth/)
-├── serializers/auth.py         # EmailTokenObtainPairSerializer (normalizes email)
-├── views/auth.py               # LoginView(TokenObtainPairView)
-├── migrations/__init__.py
-└── tests/test_auth_jwt.py
+├── authentication.py           # DeviceBoundJWTAuthentication (DRF JWT auth + device binding)
+├── middleware.py               # JWTAuthenticationMiddleware (403 envelope for invalid/expired token)
+├── urls.py                     # login/, otp/verify/, token/refresh/ (mounted at /api/v1/auth/)
+├── models/{device,otp}.py      # Device(user, device_id, device_name, platform, last_used_at, last_ip); OTPChallenge(...)
+├── selectors/{device,otp}.py   # device lookups (alive/all_objects); OTP lookup for update / pending OTP
+├── services/
+│   ├── auth.py                 # login_with_password, verify_otp_and_issue_tokens, LoginResult
+│   ├── otp.py                  # generate/hash OTP, send via provider, create/verify challenge, Device trust
+│   └── tokens.py               # issue_tokens_for_device, authenticate_access_token, validate_refresh_token_device
+├── serializers/auth.py         # LoginSerializer, VerifyOTPSerializer, DeviceSerializer, DeviceBoundRefreshSerializer
+├── views/auth.py               # LoginView, VerifyOTPView, RefreshTokenView
+├── migrations/                 # Device + OTPChallenge
+└── tests/{test_auth_flow,test_auth_middleware}.py
 ```
 
-**`apps.users/`** (users only — model + CRUD):
+**`apps/users/`** (users only — model + CRUD):
 
 ```text
 apps/users/
@@ -565,11 +567,11 @@ apps/users/
 ```
 
 - `User` inherits `common.models.BaseModel` + `AbstractBaseUser` + `PermissionsMixin`; fields: `email` (unique, `USERNAME_FIELD`, normalized lowercase), `first_name`, `last_name`, `phone` (`CharField(max_length=32, blank=True)`), `photo` (`ImageField(upload_to="users/photos/", blank=True, null=True)`), `is_active`, `is_staff`.
-- `UserManager` filters soft-deleted users out of default `objects` (they cannot log in/authenticate); `all_objects` includes them.
+- `Device` and `OTPChallenge` inherit `BaseModel` (UUID pk, timestamps, audit FKs, soft delete); `Device` unique per `(user, device_id)`, trust is only created/updated after OTP verification; `OTPChallenge` stores `code_hash` only (never raw code), `expires_at`, `attempts`/`max_attempts`, `consumed_at`, device details and IP.
+- `UserManager` filters soft-deleted users out of default `objects` (they cannot log in/authenticate); `all_objects` includes them. `Device.objects` similarly excludes soft-deleted devices (revoked trust).
 - `photo` requires Pillow + `MEDIA_ROOT`/`MEDIA_URL` (`backend/media/`, gitignored); global DRF parsers include JSON + multipart + form for multipart uploads.
-- Services set `created_by`/`updated_by` from `actor=request.user`; serializers never expose/accept audit fields; delete is soft delete.
-- User CRUD uses DRF's global default permission (`IsAuthenticated`); do not add `permission_classes = [IsAuthenticated]` to views.
-- Users views return `success_response(...)` envelopes (list/retrieve/create/update/delete; delete returns 200 with `data: []`). `apps.auth` wraps SimpleJWT success payloads with `EnvelopeTokenViewMixin`; error paths go through the global exception handler.
+- User CRUD uses DRF's global default permission (`IsAuthenticated`); do not add `permission_classes = [IsAuthenticated]` to views. Only `LoginView`/`VerifyOTPView` are genuinely public (`AllowAny` + no authentication); `RefreshTokenView` requires device header and validates refresh binding.
+- Auth views/flow return `success_response` envelopes; errors flow through the global exception handler (generic credentials error for wrong password and unknown/deleted/inactive email).
 
 ### `apps/core/` (planned)
 
@@ -651,6 +653,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.auth.middleware.JWTAuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -676,7 +679,7 @@ DATABASES = {
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "apps.auth.authentication.DeviceBoundJWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
@@ -709,6 +712,19 @@ SIMPLE_JWT = {
 CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS")
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 CORS_ALLOW_CREDENTIALS = False
+
+# OTP / email delivery
+OTP_DELIVERY_CHANNEL = os.environ.get("OTP_DELIVERY_CHANNEL", "email")
+OTP_EXPIRY_MINUTES = int(os.environ.get("OTP_EXPIRY_MINUTES", "5"))
+OTP_MAX_ATTEMPTS = int(os.environ.get("OTP_MAX_ATTEMPTS", "5"))
+OTP_RESEND_COOLDOWN_SECONDS = int(os.environ.get("OTP_RESEND_COOLDOWN_SECONDS", "60"))
+EMAIL_BACKEND = os.environ.get("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "no-reply@localhost")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
 
@@ -817,15 +833,16 @@ REST_FRAMEWORK = {
 
 Confirm `build.devUrl` in `tauri.conf.json` matches the dev origin you allow. If `django-cors-headers` does not match the custom scheme, add `CORS_ALLOWED_ORIGIN_REGEXES = [r"^tauri://localhost$"]`.
 
-## REST Framework + JWT + Auth App (scaffolded)
+## Auth: OTP + Device-Bound JWT (scaffolded)
 
-`djangorestframework-simplejwt` is installed and configured. DRF defaults:
+`djangorestframework-simplejwt` + custom OTP/login/device flow. DRF defaults:
 
-- `DEFAULT_AUTHENTICATION_CLASSES = ["rest_framework_simplejwt.authentication.JWTAuthentication"]`
-- `DEFAULT_PERMISSION_CLASSES = ["rest_framework.permissions.IsAuthenticated"]` — **global default**: views rely on this; do not add `permission_classes = [IsAuthenticated]` everywhere. Override permissions only when a view/action genuinely differs (e.g., `AllowAny` on public health).
-- `DEFAULT_PARSER_CLASSES` includes JSON, multipart, and form (photo upload support).
-- `SIMPLE_JWT` in `config/settings/base.py`: access 15 min, refresh 7 days, refresh rotation, blacklist after rotation, `UPDATE_LAST_LOGIN=True`, `AUTH_HEADER_TYPES=("Bearer",)`.
-- `rest_framework_simplejwt` and `rest_framework_simplejwt.token_blacklist` are in `INSTALLED_APPS`; blacklist migrations are applied.
+- `DEFAULT_AUTHENTICATION_CLASSES = ["apps.auth.authentication.DeviceBoundJWTAuthentication"]` — validates signature/expiry, `token_type == "access"`, active alive user, `device_id` claim matching an active `Device` belonging to the user, and `X-Device-Id` header matching `Device.device_id`. Attaches `request.device`.
+- `DEFAULT_PERMISSION_CLASSES = ["rest_framework.permissions.IsAuthenticated"]` — global default; don't repeat `permission_classes = [IsAuthenticated]` in views. Override only for genuinely different access (`LoginView`/`VerifyOTPView` use `AllowAny` + `authentication_classes = []`).
+- `DEFAULT_PARSER_CLASSES` includes JSON, multipart, form.
+- `SIMPLE_JWT`: access 15 min, refresh 7 days, refresh rotation + blacklist, `AUTH_HEADER_TYPES=("Bearer",)`; JWT signing uses `SECRET_KEY`.
+- `JWTAuthenticationMiddleware` in `MIDDLEWARE` (after `AuthenticationMiddleware`): for `/api/` paths except `/api/v1/auth/`, if `Authorization: Bearer <token>` is present it validates via `authenticate_access_token`; failures return **403** JSON envelope `{"error": true, "Message": "...", "data": []}` (expired/invalid token, missing/mismatched `X-Device-Id`, deleted device, inactive/deleted user). Missing token passes through; DRF's `IsAuthenticated` then returns 401 envelope. New API paths inherit middleware automatically.
+- OTP/email settings: `OTP_DELIVERY_CHANNEL=email` (provider function `apps/auth/services/otp.py::send_otp_code`; swap/add WhatsApp later), `OTP_EXPIRY_MINUTES=5`, `OTP_MAX_ATTEMPTS=5`, `OTP_RESEND_COOLDOWN_SECONDS=60`, `DJANGO_EMAIL_BACKEND` (console dev / SMTP env vars prod), `DEFAULT_FROM_EMAIL`.
 
 ### Routing
 
@@ -843,14 +860,13 @@ urlpatterns = [
 ```python
 # apps/auth/urls.py  -> /api/v1/auth/...
 from django.urls import path
-from rest_framework_simplejwt.views import TokenRefreshView, TokenVerifyView
 
-from apps.auth.views import LoginView
+from apps.auth.views import LoginView, RefreshTokenView, VerifyOTPView
 
 urlpatterns = [
-    path("token/", LoginView.as_view(), name="token_obtain_pair"),
-    path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
-    path("token/verify/", TokenVerifyView.as_view(), name="token_verify"),
+    path("login/", LoginView.as_view(), name="auth_login"),
+    path("otp/verify/", VerifyOTPView.as_view(), name="auth_otp_verify"),
+    path("token/refresh/", RefreshTokenView.as_view(), name="token_refresh"),
 ]
 ```
 
@@ -865,27 +881,34 @@ router.register("users", UserViewSet, basename="user")
 urlpatterns = router.urls
 ```
 
+### Auth flow
+
+1. `POST /api/v1/auth/login/` body `{email, password, device_id, device_name?, platform?}`.
+   - Valid credentials + already-trusted device for this user → `data: {otp_required: false, access, refresh, device}`.
+   - Valid credentials + new device → email 6-digit OTP; `data: {otp_required: true, otp_id, expires_in}` (5-min TTL, hashed, max 5 attempts, single-use, old pending OTP invalidated, 60s cooldown reuse).
+   - Invalid password / unknown / deleted / inactive email → identical `401 {"error": true, "Message": "Invalid email or password.", "data": []}` (OWASP: prevent user enumeration; `authenticate()` performs dummy hash for missing users).
+2. `POST /api/v1/auth/otp/verify/` body `{otp_id, code}` → consumes OTP, creates/restores/trusts `Device` for the user, returns `data: {otp_required: false, access, refresh, device}`. Failed attempts persist even though a `ValidationError` is raised (raise outside `transaction.atomic`).
+3. Tokens carry `device_id = str(device.id)` in both refresh and access tokens. Access lifetime **15 minutes**, refresh lifetime **7 days**.
+4. Every authenticated request sends **both**:
+   - `Authorization: Bearer <access>`
+   - `X-Device-Id: <client device_id>` (must match `Device.device_id` for the token's device UUID)
+5. Refresh: `POST /api/v1/auth/token/refresh/` body `{refresh}` + `X-Device-Id` header → validates refresh signature/expiry/type + active user + device binding, then rotates refresh and blacklists the old one; returns new `{access, refresh}` (device claim preserved). Failures → 401 envelope.
+6. Error status summary: missing credentials → 401 (DRF); invalid/expired token or device mismatch on protected APIs → 403 (middleware); invalid/expired/mismatched refresh → 401; invalid OTP → 400. JWT is stateless: **no logout endpoint**.
+
 ### Endpoints
 
-All endpoints return the response envelope (see Response Envelope above): success `{"error": false, "Message": "Success", "data": ...}`, errors `{"error": true, "Message": "...", "data": []}`. Token success payloads are wrapped by `EnvelopeTokenViewMixin`; user CRUD uses `success_response`; DELETE returns 200 with `data: []`.
+All endpoints return the response envelope: success `{"error": false, "Message": "Success", "data": ...}`, errors `{"error": true, "Message": "...", "data": []}`.
 
-| Endpoint | Method | Auth | Body | Response (inside envelope `data`) |
+| Endpoint | Method | Auth | Body / headers | Response `data` |
 | --- | --- | --- | --- | --- |
-| `/api/v1/auth/token/` | POST | public | `{"email", "password"}` | `{"access", "refresh"}` |
-| `/api/v1/auth/token/refresh/` | POST | public | `{"refresh"}` | `{"access", "refresh"}` (rotated) |
-| `/api/v1/auth/token/verify/` | POST | public | `{"token"}` | `200` or `401` |
-| `/api/v1/users/` | GET | Bearer (default) | — | user list |
-| `/api/v1/users/` | POST | Bearer (default) | `{"email", "password", "first_name?", "last_name?", "phone?"}` | `201` user |
-| `/api/v1/users/{id}/` | GET | Bearer (default) | — | user |
-| `/api/v1/users/{id}/` | PUT/PATCH | Bearer (default) | `{"email?", "first_name?", "last_name?", "phone?", "photo?"}` (`photo` via multipart) | user |
-| `/api/v1/users/{id}/` | DELETE | Bearer (default) | — | `200` `data: []` (soft delete) |
+| `/api/v1/auth/login/` | POST | public | `{email, password, device_id, device_name?, platform?}` | `{otp_required, ...}` (tokens+device if trusted, else otp_id+expires_in) |
+| `/api/v1/auth/otp/verify/` | POST | public | `{otp_id, code}` | `{otp_required: false, access, refresh, device}` |
+| `/api/v1/auth/token/refresh/` | POST | public + `X-Device-Id` | `{refresh}` | `{access, refresh}` (rotated) |
+| `/api/v1/users/` | GET/POST | Bearer + `X-Device-Id` | create: `{email, password, first_name?, last_name?, phone?}` | user list / created user |
+| `/api/v1/users/{id}/` | GET/PUT/PATCH/DELETE | Bearer + `X-Device-Id` | update: `{email?, first_name?, last_name?, phone?, photo?}` (photo multipart) | user / `[]` on delete (soft delete, 200) |
 
-- JWT is stateless: **no logout endpoint**; refresh rotation + blacklist handles replay of used refresh tokens.
-- Token views set their own `authentication_classes`/`permission_classes` so login/refresh/verify work despite global `IsAuthenticated`.
-- `rest_framework_simplejwt.token_blacklist` must stay in `INSTALLED_APPS` + migrated when `BLACKLIST_AFTER_ROTATION=True`.
-- JWT signing uses Django `SECRET_KEY` (no separate env needed). Rotating `SECRET_KEY` invalidates all outstanding tokens.
-- Custom claims (only if needed): subclass `TokenObtainPairSerializer` (reference: `apps/auth/serializers/auth.py::EmailTokenObtainPairSerializer`), extend `get_token()`, and wire a `TokenObtainPairView` subclass in `apps/auth/urls.py`.
-- User CRUD lives in `apps/users/` only (`UserViewSet` → selectors/services). `apps/auth/` handles only JWT. Don't mix responsibilities.
+- Token claims/customization lives in `apps/auth/services/tokens.py::issue_tokens_for_device` (manual token creation, not TokenObtainPairView). Device binding is required — never issue tokens without a `Device`.
+- `rest_framework_simplejwt.token_blacklist` must stay in `INSTALLED_APPS` + migrated for rotation blacklist.
 - `DJANGO_AUTH_TOKEN` is an optional local sidecar handshake token, not API auth; DRF/JWT is the primary auth.
 
 ## pyproject.toml (actual scaffold)

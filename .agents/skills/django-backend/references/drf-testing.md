@@ -163,41 +163,109 @@ def test_delete_item(authed_client, item):
     assert res.status_code == 204
 ```
 
-## JWT Auth Tests (SimpleJWT)
+## Auth Tests (OTP Login + Device-Bound JWT)
 
-Place JWT endpoint tests in `apps/auth/tests/test_auth_jwt.py`; keep user CRUD tests in `apps/users/tests/`. Use the real endpoints instead of `force_authenticate` to verify rotation/blacklist.
+Place auth flow tests in `apps/auth/tests/` (`test_auth_flow.py`, `test_auth_middleware.py`); keep user CRUD tests in `apps/users/tests/`. `conftest.py` should set `EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"` (autouse fixture) and use pytest-django's `mailoutbox` to read OTP codes. Use real tokens + `HTTP_X_DEVICE_ID` in security tests; `force_authenticate` (no Authorization header → middleware passes) is fine for non-auth CRUD tests.
 
 ```python
-# apps/auth/tests/test_auth_jwt.py
+# apps/auth/tests/test_auth_flow.py
+import re
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
+from rest_framework_simplejwt.tokens import AccessToken
+
+from apps.auth.models import Device, OTPChallenge
+
+PASSWORD = "Str0ng-Passw0rd!42"
+
+
+def _extract_otp(mail_message):
+    match = re.search(r"\b(\d{6})\b", mail_message.body)
+    assert match
+    return match.group(1)
 
 
 @pytest.mark.django_db
-def test_obtain_token(api_client, user):
+def test_login_new_device_verify_otp_and_skip_next_time(api_client, user, mailoutbox):
+    # Step 1: password on a new device -> OTP challenge
     res = api_client.post(
-        "/api/v1/auth/token/",
-        {"email": "testuser@example.com", "password": "TestPass123!"},
+        "/api/v1/auth/login/",
+        {"email": user.email, "password": PASSWORD, "device_id": "device-1"},
         format="json",
     )
     assert res.status_code == 200
     body = res.json()
     assert body["error"] is False
     assert body["Message"] == "Success"
-    assert "access" in body["data"] and "refresh" in body["data"]
+    data = body["data"]
+    assert data["otp_required"] is True
+    code = _extract_otp(mailoutbox[-1])
+
+    # Step 2: verify OTP -> device trusted + tokens
+    verify = api_client.post(
+        "/api/v1/auth/otp/verify/",
+        {"otp_id": data["otp_id"], "code": code},
+        format="json",
+    )
+    assert verify.status_code == 200
+    tokens = verify.json()["data"]
+    device = Device.objects.get(user=user, device_id="device-1")
+    assert AccessToken(tokens["access"])["device_id"] == str(device.id)
+
+    # Step 3: same device logs in without OTP
+    again = api_client.post(
+        "/api/v1/auth/login/",
+        {"email": user.email, "password": PASSWORD, "device_id": "device-1"},
+        format="json",
+    )
+    assert again.status_code == 200
+    assert again.json()["data"]["otp_required"] is False
+    assert again.json()["data"]["access"]
 
 
 @pytest.mark.django_db
-def test_token_refresh_rotates_and_blacklists_old_refresh(api_client, user):
-    tokens = api_client.post(
-        "/api/v1/auth/token/",
-        {"email": "testuser@example.com", "password": "TestPass123!"},
+def test_wrong_password_and_unknown_email_are_generic(api_client, user, mailoutbox):
+    for email, password in [(user.email, "wrong"), ("nobody@example.com", PASSWORD)]:
+        res = api_client.post(
+            "/api/v1/auth/login/",
+            {"email": email, "password": password, "device_id": "device-1"},
+            format="json",
+        )
+        assert res.status_code == 401
+        assert res.json() == {
+            "error": True,
+            "Message": "Invalid email or password.",
+            "data": [],
+        }
+    assert mailoutbox == []
+
+
+@pytest.mark.django_db
+def test_refresh_requires_device_header_and_rotates(api_client, user, mailoutbox):
+    login = api_client.post(
+        "/api/v1/auth/login/",
+        {"email": user.email, "password": PASSWORD, "device_id": "device-1"},
         format="json",
     ).json()["data"]
+    code = _extract_otp(mailoutbox[-1])
+    tokens = api_client.post(
+        "/api/v1/auth/otp/verify/",
+        {"otp_id": login["otp_id"], "code": code},
+        format="json",
+    ).json()["data"]
+
+    missing_device = api_client.post(
+        "/api/v1/auth/token/refresh/", {"refresh": tokens["refresh"]}, format="json"
+    )
+    assert missing_device.status_code == 401
 
     refreshed = api_client.post(
         "/api/v1/auth/token/refresh/",
         {"refresh": tokens["refresh"]},
         format="json",
+        HTTP_X_DEVICE_ID="device-1",
     )
     assert refreshed.status_code == 200
     assert refreshed.json()["data"]["refresh"] != tokens["refresh"]
@@ -206,43 +274,29 @@ def test_token_refresh_rotates_and_blacklists_old_refresh(api_client, user):
         "/api/v1/auth/token/refresh/",
         {"refresh": tokens["refresh"]},
         format="json",
+        HTTP_X_DEVICE_ID="device-1",
     )
     assert reused.status_code == 401
-
-
-@pytest.mark.django_db
-def test_bad_credentials_rejected(api_client, user):
-    res = api_client.post(
-        "/api/v1/auth/token/",
-        {"email": "testuser@example.com", "password": "wrong"},
-        format="json",
-    )
-    assert res.status_code == 401
-
-
-@pytest.mark.django_db
-def test_verify_token(api_client, user):
-    access = api_client.post(
-        "/api/v1/auth/token/",
-        {"email": "testuser@example.com", "password": "TestPass123!"},
-        format="json",
-    ).json()["data"]["access"]
-    res = api_client.post("/api/v1/auth/token/verify/", {"token": access}, format="json")
-    assert res.status_code == 200
-    assert res.json()["error"] is False
 ```
 
-For a protected API test using a real token, set the header explicitly:
+Protected API tests with real tokens need **both** headers:
 
 ```python
-api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
-res = api_client.get("/api/v1/items/")
-assert res.status_code == 200
+api_client.get(
+    "/api/v1/users/",
+    HTTP_AUTHORIZATION=f"Bearer {access}",
+    HTTP_X_DEVICE_ID="device-1",
+)
 ```
 
+Middleware/auth tests:
+- Missing token on protected path → 401 envelope (DRF default `IsAuthenticated`).
+- Expired/invalid token, missing/wrong `X-Device-Id`, refresh token used as access, soft-deleted device/user → **403** envelope from `JWTAuthenticationMiddleware`.
+- `/api/v1/auth/` paths are exempt from token middleware.
+
 - All API test paths are versioned (`/api/v1/...`); only the health liveness probe stays at `/api/health/`.
-- JWT tests hit PostgreSQL (blacklist/outstanding token tables require migrations; pytest-django applies them automatically).
-- `force_authenticate` tests permissions/views; real-token tests cover issuance/refresh/rotation/blacklist. Keep both.
+- Auth tests hit PostgreSQL (blacklist/outstanding token tables require migrations; pytest-django applies them automatically) and Redis is not required unless a test touches the channel layer.
+- OTP failure tests: attempts persist across requests; expiry/consumed checks return `400` envelope; `mailoutbox` captures codes (console backend prints OTP to logs in dev; use locmem in tests).
 
 ## DRF Layer Rules (quick reference)
 

@@ -45,6 +45,7 @@ Rust/Tauri host  ──spawn/env/kill──►  Django sidecar (loopback only)
 - Rust never proxies every API call through IPC; HTTP to loopback is the normal path.
 - Dev: external Django at `http://127.0.0.1:8000`.
 - Prod: Rust picks a free port, sets env vars (see `AGENTS.md`), spawns `backend`, polls `/api/health/`, emits ready.
+- Auth headers: every authenticated API call needs `Authorization: Bearer <access>` **and** `X-Device-Id: <client device_id>`; refresh also requires `X-Device-Id`. Missing token → 401 envelope; invalid/expired token or device mismatch → 403 envelope.
 - On `RunEvent::Exit`, kill the child. Handle spawn failure with a visible error state, not a silent hang.
 
 ## Conventions

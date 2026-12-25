@@ -18,6 +18,8 @@ Rust passes:
 | `DJANGO_DEBUG` | `False` |
 | `DJANGO_CORS_ALLOWED_ORIGINS` | Comma-separated Tauri origins |
 | `DJANGO_AUTH_TOKEN` | Optional local sidecar token (JWT auth uses `DJANGO_SECRET_KEY`) |
+| `OTP_DELIVERY_CHANNEL` / `OTP_EXPIRY_MINUTES` / `OTP_MAX_ATTEMPTS` / `OTP_RESEND_COOLDOWN_SECONDS` | OTP policy + provider selection (`email` now; WhatsApp later) |
+| `DJANGO_EMAIL_BACKEND` / `DEFAULT_FROM_EMAIL` / `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` / `EMAIL_USE_TLS` | OTP email delivery (console in dev; SMTP in packaged builds) |
 
 The frozen binary must:
 1. Set `DJANGO_SETTINGS_MODULE=config.settings.prod` and call `django.setup()`.
@@ -193,7 +195,7 @@ Check:
 - [ ] Health endpoint returns 200 JSON.
 - [ ] Migrations created tables in the configured PostgreSQL database.
 - [ ] Redis channel layer works (`REDIS_URL` reachable); WebSocket hello/handshake check against a consumer with `WebsocketCommunicator` or a small WS client.
-- [ ] JWT flow works against the frozen binary: `/api/v1/auth/token/` issues tokens, protected endpoints return 401 without `Authorization: Bearer <access>` and 200 with a valid token; blacklist migrations applied; `/api/health/` still works unversioned.
+- [ ] Auth flow works against the frozen binary: `/api/v1/auth/login/` returns OTP challenge for a new device and the configured email/SMTP provider receives a 6-digit code; `/api/v1/auth/otp/verify/` issues device-bound tokens; second login on same `device_id` skips OTP; `/api/v1/auth/token/refresh/` with `X-Device-Id` rotates; protected endpoints return 401 without token and 403 for invalid/expired token or device mismatch; `app_auth`/`token_blacklist` migrations applied; `/api/health/` still works unversioned.
 - [ ] No import errors or missing template/static errors in stderr.
 - [ ] Clean exit when killed.
 
