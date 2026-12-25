@@ -73,6 +73,7 @@ export function DataTable<T>({
   footer,
   search,
   pagination,
+  fixedLayout = false,
   selectable = true,
   selectedRowIds,
   onSelectionChange,
@@ -213,7 +214,7 @@ export function DataTable<T>({
         </div>
       )}
 
-      <Table>
+      <Table className={fixedLayout ? "table-fixed" : undefined}>
         {caption && <TableCaption className="sr-only">{caption}</TableCaption>}
         <TableHeader>
           <TableRow className="bg-muted/40 hover:bg-muted/40">

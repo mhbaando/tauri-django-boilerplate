@@ -131,10 +131,11 @@ export function ErrorLogsPage() {
     {
       id: "error_type",
       header: "Error / Severity",
+      headerClassName: "w-[15%]",
       cell: (log) => (
-        <div className="min-w-[180px] space-y-1 whitespace-normal">
+        <div className="min-w-0 space-y-1 whitespace-normal">
           <div
-            className="max-w-[220px] truncate font-mono text-xs text-foreground"
+            className="truncate font-mono text-xs text-foreground"
             title={log.error_type}
           >
             {log.error_type}
@@ -151,16 +152,17 @@ export function ErrorLogsPage() {
     {
       id: "message",
       header: "Message / Exception",
+      headerClassName: "w-[22%]",
       cell: (log) => (
-        <div className="min-w-[220px] space-y-0.5 whitespace-normal">
+        <div className="min-w-0 space-y-0.5 whitespace-normal">
           <div
-            className="max-w-[260px] truncate text-xs text-foreground"
+            className="truncate text-xs text-foreground"
             title={log.message}
           >
             {log.message || "—"}
           </div>
           <div
-            className="max-w-[260px] truncate font-mono text-[10px] text-muted-foreground"
+            className="truncate font-mono text-[10px] text-muted-foreground"
             title={log.exception_class}
           >
             {log.exception_class || "—"}
@@ -171,8 +173,9 @@ export function ErrorLogsPage() {
     {
       id: "request",
       header: "Request",
+      headerClassName: "w-[18%]",
       cell: (log) => (
-        <div className="min-w-[220px] space-y-0.5 whitespace-normal">
+        <div className="min-w-0 space-y-0.5 whitespace-normal">
           <div className="flex flex-wrap items-center gap-1.5">
             {log.method && (
               <Badge variant="outline" className="font-mono text-[10px]">
@@ -189,7 +192,7 @@ export function ErrorLogsPage() {
             )}
           </div>
           <div
-            className="max-w-[260px] truncate font-mono text-[10px] text-muted-foreground"
+            className="truncate font-mono text-[10px] text-muted-foreground"
             title={log.path}
           >
             {log.path || "—"}
@@ -200,12 +203,15 @@ export function ErrorLogsPage() {
     {
       id: "actor",
       header: "Actor / Device",
+      headerClassName: "w-[14%]",
       cell: (log) => (
-        <div className="min-w-[180px] space-y-0.5 whitespace-normal">
-          <div className="text-xs text-foreground">{log.actor_email || "Anonymous"}</div>
+        <div className="min-w-0 space-y-0.5 whitespace-normal">
+          <div className="truncate text-xs text-foreground" title={log.actor_email}>
+            {log.actor_email || "Anonymous"}
+          </div>
           {log.device_id ? (
             <div
-              className="max-w-[220px] truncate font-mono text-[10px] text-muted-foreground"
+              className="truncate font-mono text-[10px] text-muted-foreground"
               title={log.device_id}
             >
               {log.device_id}
@@ -219,15 +225,16 @@ export function ErrorLogsPage() {
     {
       id: "device",
       header: "Device / Network",
+      headerClassName: "w-[15%]",
       cell: (log) => (
-        <div className="min-w-[170px] space-y-0.5 whitespace-normal">
-          <div className="font-mono text-xs text-foreground">
+        <div className="min-w-0 space-y-0.5 whitespace-normal">
+          <div className="truncate font-mono text-xs text-foreground">
             {log.device_ip || log.ip_address || "—"}
           </div>
-          <div className="max-w-[200px] truncate font-mono text-[10px] text-muted-foreground">
+          <div className="truncate font-mono text-[10px] text-muted-foreground">
             {[log.os, log.os_version].filter(Boolean).join(" · ") || "—"}
           </div>
-          <div className="font-mono text-[10px] text-muted-foreground">
+          <div className="truncate font-mono text-[10px] text-muted-foreground">
             {log.mac_address || "—"}
           </div>
         </div>
@@ -236,15 +243,18 @@ export function ErrorLogsPage() {
     {
       id: "created_at",
       header: "Created",
+      headerClassName: "w-[10%]",
       cell: (log) => (
-        <span className="text-xs text-muted-foreground">{formatDate(log.created_at)}</span>
+        <span className="block truncate text-xs text-muted-foreground">
+          {formatDate(log.created_at)}
+        </span>
       ),
     },
     {
       id: "actions",
       header: "Actions",
-      headerClassName: "text-right",
-      className: "text-right",
+      headerClassName: "w-[52px] text-right",
+      className: "w-[52px] text-right",
       cell: (log) => (
         <Button
           type="button"
@@ -279,6 +289,7 @@ export function ErrorLogsPage() {
 
       <DataTable
         caption="Error logs"
+        fixedLayout
         columns={columns}
         rows={logs}
         getRowId={(log) => log.id}

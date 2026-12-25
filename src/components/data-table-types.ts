@@ -50,6 +50,8 @@ export type DataTableProps<T> = {
   footer?: ReactNode;
   search?: DataTableSearchConfig;
   pagination?: DataTablePagination;
+  /** Use fixed table layout so columns fit and truncate instead of overflowing. */
+  fixedLayout?: boolean;
   /** Adds a checkbox selection column as the first column (default: true). */
   selectable?: boolean;
   selectedRowIds?: string[];
