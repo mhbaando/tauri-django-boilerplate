@@ -4,7 +4,6 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { confirmPasswordReset } from "../api";
-import { FormMessage } from "../components/form-message";
 import { OtpInput } from "../components/otp-input";
 import { PasswordInput } from "../components/password-input";
 import {
@@ -23,8 +22,6 @@ export function ResetPasswordPage() {
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [fieldError, setFieldError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   if (!email) {
@@ -35,21 +32,19 @@ export function ResetPasswordPage() {
     event.preventDefault();
     if (submitting) return;
 
+    let validationMessage: string | null = null;
     if (code.length !== 6) {
-      setFieldError("Enter the 6-digit reset code.");
-      return;
+      validationMessage = "Enter the 6-digit reset code.";
+    } else if (!newPassword) {
+      validationMessage = "Enter a new password.";
+    } else if (newPassword !== confirmPassword) {
+      validationMessage = "Passwords do not match.";
     }
-    if (!newPassword) {
-      setFieldError("Enter a new password.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setFieldError("Passwords do not match.");
+    if (validationMessage) {
+      toastError("Check your details", validationMessage);
       return;
     }
 
-    setFieldError(null);
-    setError(null);
     setSubmitting(true);
 
     try {
@@ -67,7 +62,6 @@ export function ResetPasswordPage() {
         resetError instanceof ApiError
           ? resetError.message
           : "Could not reset your password. Please try again.";
-      setError(message);
       toastError("Password reset failed", message);
     } finally {
       setSubmitting(false);
@@ -94,8 +88,6 @@ export function ResetPasswordPage() {
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        {error && <FormMessage tone="error">{error}</FormMessage>}
-
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-3">
             <label
@@ -112,11 +104,8 @@ export function ResetPasswordPage() {
           <OtpInput
             onChange={(nextCode) => {
               setCode(nextCode.replace(/\D/g, "").slice(0, 6));
-              if (fieldError) setFieldError(null);
-              if (error) setError(null);
             }}
             disabled={submitting}
-            invalid={Boolean(fieldError) || Boolean(error)}
             autoFocus
           />
         </div>
@@ -133,11 +122,8 @@ export function ResetPasswordPage() {
             value={newPassword}
             onChange={(event) => {
               setNewPassword(event.target.value);
-              if (fieldError) setFieldError(null);
-              if (error) setError(null);
             }}
             disabled={submitting}
-            aria-invalid={Boolean(fieldError) || undefined}
           />
         </div>
 
@@ -153,13 +139,9 @@ export function ResetPasswordPage() {
             value={confirmPassword}
             onChange={(event) => {
               setConfirmPassword(event.target.value);
-              if (fieldError) setFieldError(null);
-              if (error) setError(null);
             }}
             disabled={submitting}
-            aria-invalid={Boolean(fieldError) || undefined}
           />
-          {fieldError && <p className="text-xs text-destructive">{fieldError}</p>}
         </div>
 
         <Button

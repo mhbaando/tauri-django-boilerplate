@@ -31,7 +31,7 @@ export function Toaster() {
   return (
     <Sonner
       theme={resolvedTheme}
-      position="top-right"
+      position="bottom-right"
       closeButton
       richColors
       toastOptions={{ style: { fontFamily: "inherit" } }}

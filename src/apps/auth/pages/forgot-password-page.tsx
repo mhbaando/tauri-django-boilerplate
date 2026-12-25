@@ -22,7 +22,6 @@ function validateEmail(email: string): string | undefined {
 export function ForgotPasswordPage() {
   usePageTitle("Forgot password");
   const [email, setEmail] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -30,8 +29,10 @@ export function ForgotPasswordPage() {
     event.preventDefault();
     if (submitting) return;
     const nextError = validateEmail(email);
-    setError(nextError ?? null);
-    if (nextError) return;
+    if (nextError) {
+      toastError("Check your email", nextError);
+      return;
+    }
 
     const normalizedEmail = email.trim().toLowerCase();
     setSubmitting(true);
@@ -46,7 +47,6 @@ export function ForgotPasswordPage() {
         requestError instanceof ApiError
           ? requestError.message
           : "Could not request a password reset. Please try again.";
-      setError(message);
       toastError("Request failed", message);
     } finally {
       setSubmitting(false);
@@ -126,8 +126,6 @@ export function ForgotPasswordPage() {
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        {error && <FormMessage tone="error">{error}</FormMessage>}
-
         <div className="space-y-1.5">
           <label htmlFor="forgot-email" className="text-sm font-medium text-foreground">
             Email
@@ -144,18 +142,10 @@ export function ForgotPasswordPage() {
             value={email}
             onChange={(event) => {
               setEmail(event.target.value);
-              if (error) setError(null);
             }}
             disabled={submitting}
-            aria-invalid={Boolean(error) || undefined}
-            aria-describedby={error ? "forgot-email-error" : undefined}
             className="h-11 rounded-[8px] bg-background px-3 text-sm"
           />
-          {error && (
-            <p id="forgot-email-error" className="text-xs text-destructive">
-              {error}
-            </p>
-          )}
         </div>
 
         <Button

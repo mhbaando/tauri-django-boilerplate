@@ -3,7 +3,6 @@ import { ArrowRight, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { FormMessage } from "../components/form-message";
 import { PasswordInput } from "../components/password-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,7 +38,6 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -52,10 +50,13 @@ export function LoginPage() {
     if (!password) nextErrors.password = "Enter your password.";
     setFieldErrors(nextErrors);
 
-    if (nextErrors.email || nextErrors.password) return;
+    const validationMessage = nextErrors.email ?? nextErrors.password;
+    if (validationMessage) {
+      toastError("Check your details", validationMessage);
+      return;
+    }
 
     setSubmitting(true);
-    setFormError(null);
 
     const normalizedEmail = email.trim().toLowerCase();
 
@@ -98,7 +99,6 @@ export function LoginPage() {
         error instanceof ApiError
           ? error.message
           : "Could not sign in right now. Please try again.";
-      setFormError(message);
       toastError("Sign in failed", message);
     } finally {
       setSubmitting(false);
@@ -124,8 +124,6 @@ export function LoginPage() {
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        {formError && <FormMessage tone="error">{formError}</FormMessage>}
-
         <div className="space-y-1.5">
           <label htmlFor="login-email" className="text-sm font-medium text-foreground">
             Email
@@ -143,18 +141,11 @@ export function LoginPage() {
             onChange={(event) => {
               setEmail(event.target.value);
               if (fieldErrors.email) setFieldErrors((current) => ({ ...current, email: undefined }));
-              if (formError) setFormError(null);
             }}
             disabled={submitting}
             aria-invalid={Boolean(fieldErrors.email) || undefined}
-            aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
             className="h-11 rounded-[8px] bg-background px-3 text-sm"
           />
-          {fieldErrors.email && (
-            <p id="login-email-error" className="text-xs text-destructive">
-              {fieldErrors.email}
-            </p>
-          )}
         </div>
 
         <div className="space-y-1.5">
@@ -180,17 +171,10 @@ export function LoginPage() {
               if (fieldErrors.password) {
                 setFieldErrors((current) => ({ ...current, password: undefined }));
               }
-              if (formError) setFormError(null);
             }}
             disabled={submitting}
             aria-invalid={Boolean(fieldErrors.password) || undefined}
-            aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
           />
-          {fieldErrors.password && (
-            <p id="login-password-error" className="text-xs text-destructive">
-              {fieldErrors.password}
-            </p>
-          )}
         </div>
 
         <Button

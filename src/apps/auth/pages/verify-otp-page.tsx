@@ -3,7 +3,6 @@ import { ArrowLeft, Clock, LoaderCircle, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { FormMessage } from "../components/form-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OtpInput } from "../components/otp-input";
@@ -31,8 +30,6 @@ export function VerifyOtpPage() {
 
   const [pending, setPending] = useState<PendingOtp | null>(() => getPendingOtp());
   const [code, setCode] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(false);
@@ -52,8 +49,6 @@ export function VerifyOtpPage() {
     if (verifying || expired || code.length !== 6) return;
 
     setVerifying(true);
-    setFormError(null);
-    setNotice(null);
 
     try {
       const response = await verifyOtp({ otp_id: pending.otpId, code });
@@ -72,7 +67,6 @@ export function VerifyOtpPage() {
         error instanceof ApiError
           ? error.message
           : "Could not verify the code. Please try again.";
-      setFormError(message);
       toastError("Verification failed", message);
     } finally {
       setVerifying(false);
@@ -81,8 +75,6 @@ export function VerifyOtpPage() {
 
   const performResend = async (password: string) => {
     setResending(true);
-    setFormError(null);
-    setNotice(null);
 
     try {
       const response = await login({
@@ -122,14 +114,12 @@ export function VerifyOtpPage() {
       setOtpGeneration((current) => current + 1);
       setNeedsPassword(false);
       setResendPassword("");
-      setNotice("A new 6-digit code has been sent. Check your inbox.");
       toastSuccess("Code sent", "Check your inbox for the new 6-digit code.");
     } catch (error) {
       const message =
         error instanceof ApiError
           ? error.message
           : "Could not resend the code. Please try again.";
-      setFormError(message);
       toastError("Could not resend code", message);
     } finally {
       setResending(false);
@@ -144,15 +134,13 @@ export function VerifyOtpPage() {
       return;
     }
     setNeedsPassword(true);
-    setFormError(null);
-    setNotice(null);
   };
 
   const handleResendWithPassword = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (resending) return;
     if (!resendPassword) {
-      setFormError("Enter your password to resend the code.");
+      toastError("Password required", "Enter your password to resend the code.");
       return;
     }
     void performResend(resendPassword);
@@ -178,23 +166,14 @@ export function VerifyOtpPage() {
       </div>
 
       <form onSubmit={handleVerify} noValidate className="space-y-4">
-        {formError && <FormMessage tone="error">{formError}</FormMessage>}
-        {!formError && expired && (
-          <FormMessage tone="error">
-            This code has expired. Request a new code to continue.
-          </FormMessage>
-        )}
-        {notice && !formError && !expired && <FormMessage tone="success">{notice}</FormMessage>}
-
         <div className="space-y-2.5">
           <OtpInput
             key={otpGeneration}
             onChange={(nextCode) => {
               setCode(nextCode.replace(/\D/g, "").slice(0, 6));
-              if (formError) setFormError(null);
             }}
             disabled={verifying || expired}
-            invalid={Boolean(formError) || expired}
+            invalid={expired}
             autoFocus
           />
 
@@ -280,7 +259,6 @@ export function VerifyOtpPage() {
                 value={resendPassword}
                 onChange={(event) => {
                   setResendPassword(event.target.value);
-                  if (formError) setFormError(null);
                 }}
                 disabled={resending}
                 className="h-10 rounded-[8px] bg-card px-3 text-sm"
