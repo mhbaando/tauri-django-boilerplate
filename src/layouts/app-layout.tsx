@@ -18,7 +18,6 @@ import type { ReactNode } from "react";
 
 import { useRealtime } from "@/apps/realtime";
 import { UserMenu } from "@/components/layout/user-menu";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 type NavLinkProps = {
@@ -330,76 +329,49 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </nav>
 
-        <div className={cn("pt-2", sidebarCollapsed ? "px-2.5 pb-3" : "p-3")}>
-          {sidebarCollapsed ? (
-            <div
-              title={realtimeStatus === "authenticated" ? "Live connection" : "Offline"}
-              className="flex justify-center rounded-[12px] border border-sidebar-border/75 bg-background/55 p-2.5 shadow-sm backdrop-blur-sm"
-            >
-              <span className="relative flex size-2">
-                {realtimeStatus === "authenticated" && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-40"
-                  />
-                )}
+        <div
+          className={cn(
+            "mt-auto border-t border-sidebar-border/60",
+            sidebarCollapsed ? "flex justify-center px-2 py-3" : "px-5 py-3",
+          )}
+        >
+          <span
+            title={
+              realtimeStatus === "authenticated"
+                ? "Realtime security connection is live"
+                : "Realtime security connection is offline"
+            }
+            className={cn(
+              "inline-flex items-center gap-2 text-[11px] font-medium text-muted-foreground",
+              sidebarCollapsed && "justify-center",
+            )}
+          >
+            <span className="relative flex size-2 shrink-0">
+              {realtimeStatus === "authenticated" && (
                 <span
                   aria-hidden="true"
-                  className={cn(
-                    "relative inline-flex size-2 rounded-full",
-                    realtimeStatus === "authenticated"
-                      ? "bg-primary"
-                      : realtimeStatus === "blocked"
-                        ? "bg-destructive"
-                        : "bg-muted-foreground",
-                  )}
+                  className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-40"
                 />
-              </span>
-              <span className="sr-only">
-                {realtimeStatus === "authenticated" ? "Live connection" : "Offline"}
-              </span>
-            </div>
-          ) : (
-            <div className="rounded-[12px] border border-sidebar-border/75 bg-background/55 p-3 shadow-sm backdrop-blur-sm">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex min-w-0 items-center gap-2">
-                  <span className="relative flex size-2 shrink-0">
-                    {realtimeStatus === "authenticated" && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-40"
-                      />
-                    )}
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "relative inline-flex size-2 rounded-full",
-                        realtimeStatus === "authenticated"
-                          ? "bg-primary"
-                          : realtimeStatus === "blocked"
-                            ? "bg-destructive"
-                            : "bg-muted-foreground",
-                      )}
-                    />
-                  </span>
-                  <span className="flex min-w-0 flex-col leading-tight">
-                    <span className="truncate text-[11px] font-semibold text-foreground">
-                      {realtimeStatus === "authenticated" ? "Live connection" : "Offline"}
-                    </span>
-                    <span className="truncate font-mono text-[9px] tracking-[0.08em] text-muted-foreground uppercase">
-                      Realtime security
-                    </span>
-                  </span>
-                </span>
-                <Badge
-                  variant="outline"
-                  className="shrink-0 border-sidebar-border/80 bg-background/60 px-1.5 font-mono text-[9px] text-muted-foreground"
-                >
-                  v0.1.0
-                </Badge>
-              </div>
-            </div>
-          )}
+              )}
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "relative inline-flex size-2 rounded-full",
+                  realtimeStatus === "authenticated"
+                    ? "bg-primary"
+                    : realtimeStatus === "blocked"
+                      ? "bg-destructive"
+                      : "bg-muted-foreground",
+                )}
+              />
+            </span>
+            {!sidebarCollapsed && (
+              <span>{realtimeStatus === "authenticated" ? "Live" : "Offline"}</span>
+            )}
+            <span className="sr-only">
+              {realtimeStatus === "authenticated" ? "Live connection" : "Offline"}
+            </span>
+          </span>
         </div>
       </aside>
 
