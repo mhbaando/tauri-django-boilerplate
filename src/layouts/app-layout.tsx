@@ -1,75 +1,74 @@
 import {
-  Database,
-  Folder,
+  Ban,
+  Bug,
+  ChevronDown,
   Home,
+  List,
   LockKeyhole,
   Search,
-  Server,
-  Settings,
-  Terminal,
-  User,
+  ShieldCheck,
+  ScrollText,
+  Users,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { BrandLockup } from "@/components/brand/logo";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { logout } from "@/apps/auth/api";
-import { useRealtime } from "@/apps/realtime";
 import {
   clearPendingOtp,
   clearPendingPassword,
   clearPendingPasswordResetEmail,
   clearSession,
 } from "@/apps/auth/session";
+import { useRealtime } from "@/apps/realtime";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
 import { toastError, toastSuccess } from "@/lib/toast";
 
-type NavItem = {
+type NavLinkProps = {
+  to: string;
   label: string;
-  icon: LucideIcon;
-  active?: boolean;
+  icon?: ReactNode;
+  active: boolean;
+  nested?: boolean;
 };
 
-const workspaceItems: NavItem[] = [
-  { label: "Home", icon: Home, active: true },
-  { label: "Projects", icon: Folder },
-  { label: "Database", icon: Database },
-  { label: "Server", icon: Server },
-];
+function navLinkClass(active: boolean, nested = false) {
+  return [
+    "flex h-9 w-full items-center gap-2.5 rounded-md text-left text-sm font-medium transition-colors",
+    nested ? "pl-7 pr-2.5" : "px-2.5",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/60",
+    active
+      ? "bg-sidebar-accent text-sidebar-accent-foreground"
+      : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+  ].join(" ");
+}
 
-const toolItems: NavItem[] = [
-  { label: "Terminal", icon: Terminal },
-  { label: "Users", icon: User },
-  { label: "Settings", icon: Settings },
-];
-
-function NavButton({ label, icon: Icon, active = false }: NavItem) {
+function NavLink({ to, label, icon, active, nested = false }: NavLinkProps) {
   return (
-    <button
-      type="button"
+    <Link
+      to={to}
       aria-current={active ? "page" : undefined}
-      className={[
-        "flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium transition-colors",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/60",
-        active
-          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-          : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-      ].join(" ")}
+      className={navLinkClass(active, nested)}
     >
-      <Icon size={19} strokeWidth={1.75} aria-hidden="true" />
+      {icon}
       <span>{label}</span>
-    </button>
+    </Link>
   );
 }
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { status: realtimeStatus } = useRealtime();
+  const [usersOpen, setUsersOpen] = useState(true);
+
+  const isActive = (to: string) =>
+    to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
 
   const lockWorkspace = async () => {
     try {
@@ -94,11 +93,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-background text-foreground">
       <aside className="flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-        <div className="flex h-16 items-center px-4">
-          <BrandLockup />
-        </div>
-
-        <div className="px-3 pb-3">
+        <div className="p-3">
           <div className="relative">
             <Search
               size={16}
@@ -121,20 +116,82 @@ export function AppLayout({ children }: { children: ReactNode }) {
               Workspace
             </p>
             <div className="space-y-0.5">
-              {workspaceItems.map((item) => (
-                <NavButton key={item.label} {...item} />
-              ))}
+              <NavLink
+                to="/"
+                label="Home"
+                icon={<Home size={19} strokeWidth={1.75} aria-hidden="true" />}
+                active={isActive("/")}
+              />
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setUsersOpen((open) => !open)}
+                  aria-expanded={usersOpen}
+                  className={[
+                    "flex h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 text-left text-sm font-medium transition-colors",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/60",
+                    isActive("/users")
+                      ? "text-sidebar-accent-foreground"
+                      : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                  ].join(" ")}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Users size={19} strokeWidth={1.75} aria-hidden="true" />
+                    Users
+                  </span>
+                  <ChevronDown
+                    size={15}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    className={`transition-transform ${usersOpen ? "rotate-180" : ""}`}
+                  />
+                </button>
+                {usersOpen && (
+                  <div className="mt-0.5 space-y-0.5">
+                    <NavLink
+                      to="/users"
+                      label="List"
+                      icon={<List size={17} strokeWidth={1.75} aria-hidden="true" />}
+                      active={isActive("/users")}
+                      nested
+                    />
+                  </div>
+                )}
+              </div>
+
+              <NavLink
+                to="/permissions"
+                label="Permissions"
+                icon={<ShieldCheck size={19} strokeWidth={1.75} aria-hidden="true" />}
+                active={isActive("/permissions")}
+              />
             </div>
           </div>
 
           <div>
             <p className="mb-1.5 px-2.5 font-mono text-[10px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
-              Tools
+              Management
             </p>
             <div className="space-y-0.5">
-              {toolItems.map((item) => (
-                <NavButton key={item.label} {...item} />
-              ))}
+              <NavLink
+                to="/blocked-devices"
+                label="Blocked Devices"
+                icon={<Ban size={19} strokeWidth={1.75} aria-hidden="true" />}
+                active={isActive("/blocked-devices")}
+              />
+              <NavLink
+                to="/audit-logs"
+                label="Audit Logs"
+                icon={<ScrollText size={19} strokeWidth={1.75} aria-hidden="true" />}
+                active={isActive("/audit-logs")}
+              />
+              <NavLink
+                to="/error-logs"
+                label="Error Logs"
+                icon={<Bug size={19} strokeWidth={1.75} aria-hidden="true" />}
+                active={isActive("/error-logs")}
+              />
             </div>
           </div>
         </nav>
@@ -166,7 +223,21 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-2 font-mono text-xs tracking-[0.08em] text-muted-foreground uppercase">
             <span>Workspace</span>
             <span aria-hidden="true">/</span>
-            <span className="text-foreground">Home</span>
+            <span className="text-foreground">
+              {pathname === "/"
+                ? "Home"
+                : pathname.startsWith("/users")
+                  ? "Users"
+                  : pathname === "/permissions"
+                    ? "Permissions"
+                    : pathname === "/blocked-devices"
+                      ? "Blocked Devices"
+                      : pathname === "/audit-logs"
+                        ? "Audit Logs"
+                        : pathname === "/error-logs"
+                          ? "Error Logs"
+                          : "Home"}
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="secondary" className="hidden font-mono text-[10px] sm:inline-flex">
