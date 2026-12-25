@@ -746,7 +746,6 @@ export function UsersProfilePage({ userId }: { userId: string }) {
             icon={<CalendarDays size={12} strokeWidth={1.75} aria-hidden="true" />}
           />
           <DetailRow label="Updated" value={formatDateTime(user.updated_at)} />
-          <DetailRow label="User ID" value={user.id} />
         </div>
       </div>
 
@@ -768,7 +767,6 @@ export function UsersProfilePage({ userId }: { userId: string }) {
               </p>
             </div>
           </div>
-          <p className="font-mono text-[10px] text-muted-foreground">ID {user.id}</p>
         </div>
         <ProfileSessions
           userId={user.id}
