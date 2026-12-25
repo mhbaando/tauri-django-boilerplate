@@ -1,3 +1,7 @@
+from collections import defaultdict
+
+from django.db.models import Count, Max, Q
+from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 
@@ -36,10 +40,75 @@ class BlocklistViewSet(
         return BlockEntrySerializer
 
     def list(self, request, *args, **kwargs):
-        queryset = self.filter_queryset(self.get_queryset())
+        base = BlockEntry.objects.all()
+        block_type = request.query_params.get("block_type")
+        value = request.query_params.get("value")
+        search = (request.query_params.get("search") or "").strip()
+        status_filter = request.query_params.get("status")
+
+        if block_type:
+            base = base.filter(block_type=block_type)
+        if value:
+            base = base.filter(value=value)
+        if search:
+            matched_device_ids = Device.objects.filter(
+                Q(device_id__icontains=search)
+                | Q(device_name__icontains=search)
+                | Q(os__icontains=search)
+                | Q(os_version__icontains=search)
+                | Q(app_version__icontains=search)
+                | Q(mac_address__icontains=search)
+            ).values_list("device_id", flat=True)
+            base = base.filter(
+                Q(value__icontains=search)
+                | Q(reason__icontains=search)
+                | Q(block_type__icontains=search)
+                | Q(value__in=matched_device_ids)
+            )
+
+        now = timezone.now()
+        effective_active = Q(is_active=True) & (Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+        groups = base.values("block_type", "value").annotate(
+            block_count=Count("id"),
+            active_count=Count("id", filter=effective_active),
+            latest_created=Max("created_at"),
+        )
+        if status_filter == "active":
+            groups = groups.filter(active_count__gt=0)
+        elif status_filter == "inactive":
+            groups = groups.filter(active_count=0)
+        groups = groups.order_by("-latest_created")
+
         paginator = self.pagination_class()
-        page = paginator.paginate_queryset(queryset, request, view=self)
-        device_ids = [row.value for row in page if row.block_type == BlockEntry.BlockType.DEVICE]
+        page_groups = paginator.paginate_queryset(groups, request, view=self)
+
+        group_query = Q()
+        for group in page_groups:
+            group_query |= Q(block_type=group["block_type"], value=group["value"])
+
+        entries_by_group = defaultdict(list)
+        if page_groups:
+            for entry in base.filter(group_query).order_by("-created_at"):
+                entries_by_group[(entry.block_type, entry.value)].append(entry)
+
+        page_entries = []
+        block_counts = {}
+        for group in page_groups:
+            key = (group["block_type"], group["value"])
+            group_entries = entries_by_group.get(key, [])
+            if not group_entries:
+                continue
+            active_entries = [
+                entry
+                for entry in group_entries
+                if entry.is_active and (entry.expires_at is None or entry.expires_at > now)
+            ]
+            page_entries.append(active_entries[0] if active_entries else group_entries[0])
+            block_counts[key] = group["block_count"]
+
+        device_ids = [
+            row.value for row in page_entries if row.block_type == BlockEntry.BlockType.DEVICE
+        ]
         devices = {}
         if device_ids:
             for device in (
@@ -48,10 +117,15 @@ class BlocklistViewSet(
                 .order_by("-last_used_at", "-created_at")
             ):
                 devices.setdefault(device.device_id, device)
+
         serializer = self.get_serializer(
-            page,
+            page_entries,
             many=True,
-            context={**self.get_serializer_context(), "devices": devices},
+            context={
+                **self.get_serializer_context(),
+                "devices": devices,
+                "block_counts": block_counts,
+            },
         )
         return paginator.get_paginated_response(serializer.data)
 

@@ -388,12 +388,20 @@ def unblock_entry(*, entry: BlockEntry, actor=None) -> BlockEntry:
 
 @transaction.atomic
 def delete_entry(*, entry: BlockEntry, actor=None) -> None:
-    """Unblock if active, then remove the block record while preserving audit logs."""
-    was_active = entry.is_active
-    if was_active:
-        unblock_entry(entry=entry, actor=actor)
+    """Unblock active records and remove all block history for this block_type+value.
+
+    Rows are soft-deleted; audit logs are retained.
+    """
+    entries = list(BlockEntry.objects.filter(block_type=entry.block_type, value=entry.value))
+    if not entries:
+        return
+    active_entries = [item for item in entries if item.is_active]
+    for item in active_entries:
+        unblock_entry(entry=item, actor=actor)
     invalidate_block_cache(block_type=entry.block_type, value=entry.value)
-    entry.delete()
+    entry_ids = [str(item.id) for item in entries]
+    for item in entries:
+        item.delete()
     record_audit(
         action="security.block_deleted",
         actor=actor,
@@ -401,5 +409,10 @@ def delete_entry(*, entry: BlockEntry, actor=None) -> None:
         target_id=entry.value,
         outcome="success",
         status_code=200,
-        metadata={"entry_id": str(entry.id), "was_active": was_active},
+        metadata={
+            "entry_ids": entry_ids,
+            "entry_id": str(entry.id),
+            "was_active": bool(active_entries),
+            "record_count": len(entries),
+        },
     )

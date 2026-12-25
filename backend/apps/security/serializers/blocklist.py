@@ -27,6 +27,7 @@ class BlockEntryDeviceSerializer(serializers.ModelSerializer):
 
 class BlockEntrySerializer(serializers.ModelSerializer):
     device = serializers.SerializerMethodField()
+    block_count = serializers.SerializerMethodField()
 
     class Meta:
         model = BlockEntry
@@ -36,6 +37,7 @@ class BlockEntrySerializer(serializers.ModelSerializer):
             "value",
             "user",
             "device",
+            "block_count",
             "reason",
             "batch_id",
             "is_active",
@@ -60,6 +62,15 @@ class BlockEntrySerializer(serializers.ModelSerializer):
                 .first()
             )
         return BlockEntryDeviceSerializer(device).data if device is not None else None
+
+    def get_block_count(self, obj):
+        counts = self.context.get("block_counts")
+        if counts is not None:
+            return counts.get((obj.block_type, obj.value), 1)
+        return BlockEntry.objects.filter(
+            block_type=obj.block_type,
+            value=obj.value,
+        ).count()
 
 
 class BlockEntryCreateSerializer(serializers.Serializer):

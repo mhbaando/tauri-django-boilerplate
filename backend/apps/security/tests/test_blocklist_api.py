@@ -195,3 +195,58 @@ def test_blocklist_list_includes_device_metadata(api_client, user):
     assert device["last_ip"] == "192.168.1.77"
     assert device["mac_address"] == "AA:BB:CC:DD:EE:FF"
     assert device["user_email"] == user.email
+
+
+@pytest.mark.django_db
+def test_blocklist_groups_history_and_counts_blocks_per_device(api_client):
+    staff = User.objects.create_user(
+        email="staff-group@example.com",
+        password=PASSWORD,
+        is_staff=True,
+    )
+    staff.user_permissions.set(Permission.objects.all())
+    staff_client = APIClient()
+    staff_client.force_authenticate(staff)
+
+    def list_rows():
+        res = staff_client.get("/api/v1/security/blocklist/?block_type=device")
+        assert res.status_code == 200
+        return res.json()["data"]
+
+    first = staff_client.post(
+        "/api/v1/security/blocklist/",
+        {"block_type": "device", "value": "repeat-device", "reason": "first"},
+        format="json",
+    )
+    assert first.status_code == 201
+    unblock = staff_client.post(f"/api/v1/security/blocklist/{first.json()['data']['id']}/unblock/")
+    assert unblock.status_code == 200
+    second = staff_client.post(
+        "/api/v1/security/blocklist/",
+        {"block_type": "device", "value": "repeat-device", "reason": "second"},
+        format="json",
+    )
+    assert second.status_code == 201
+
+    data = list_rows()
+    assert data["count"] == 1
+    assert len(data["results"]) == 1
+    row = data["results"][0]
+    assert row["value"] == "repeat-device"
+    assert row["is_active"] is True
+    assert row["reason"] == "second"
+    assert row["block_count"] == 2
+
+    unblock_again = staff_client.post(f"/api/v1/security/blocklist/{row['id']}/unblock/")
+    assert unblock_again.status_code == 200
+    data = list_rows()
+    assert data["count"] == 1
+    row = data["results"][0]
+    assert row["is_active"] is False
+    assert row["block_count"] == 2
+
+    deleted = staff_client.delete(f"/api/v1/security/blocklist/{row['id']}/")
+    assert deleted.status_code == 200
+    data = list_rows()
+    assert data["count"] == 0
+    assert data["results"] == []

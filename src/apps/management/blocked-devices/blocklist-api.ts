@@ -22,6 +22,7 @@ export type BlockEntry = {
   value: string;
   user: string | null;
   device: BlockEntryDevice | null;
+  block_count: number;
   reason: string;
   batch_id: string | null;
   is_active: boolean;

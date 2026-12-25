@@ -180,9 +180,9 @@ export function BlockedDevicesPage() {
       title: "Delete block record?",
       description: (
         <>
-          Delete the block record for{" "}
+          Delete all block records for{" "}
           <span className="font-mono text-xs break-all text-foreground">{entry.value}</span>?
-          This removes it from the blocklist; audit logs remain.
+          This removes it and its block history from the blocklist; audit logs remain.
         </>
       ),
       confirmLabel: "Delete record",
@@ -316,16 +316,21 @@ export function BlockedDevicesPage() {
       id: "status",
       header: "Status",
       cell: (entry) => (
-        <Badge
-          variant="outline"
-          className={
-            entry.is_active
-              ? "border-destructive/30 bg-destructive/10 text-destructive"
-              : "border-primary/30 bg-primary/10 text-primary"
-          }
-        >
-          {entry.is_active ? "Blocked" : "Unblocked"}
-        </Badge>
+        <div className="flex flex-col items-start gap-1">
+          <Badge
+            variant="outline"
+            className={
+              entry.is_active
+                ? "border-destructive/30 bg-destructive/10 text-destructive"
+                : "border-primary/30 bg-primary/10 text-primary"
+            }
+          >
+            {entry.is_active ? "Blocked" : "Unblocked"}
+          </Badge>
+          <span className="font-mono text-[10px] text-muted-foreground">
+            {entry.block_count}× blocked
+          </span>
+        </div>
       ),
     },
     {

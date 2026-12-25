@@ -38,6 +38,8 @@ pub struct BlockEntryDto {
     pub user: Option<String>,
     #[serde(default)]
     pub device: Option<BlockEntryDeviceDto>,
+    #[serde(default = "default_block_count")]
+    pub block_count: u64,
     #[serde(default)]
     pub reason: String,
     #[serde(default)]
@@ -122,6 +124,10 @@ pub struct UnblockResponse {
 #[derive(Debug, Serialize)]
 pub struct DeleteBlockResponse {
     pub deleted: bool,
+}
+
+fn default_block_count() -> u64 {
+    1
 }
 
 fn validate_entry_id(id: &str) -> Result<String, ApiError> {
