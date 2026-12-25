@@ -102,7 +102,7 @@ export function LoginPage() {
   };
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-[0_24px_60px_-36px_rgba(23,33,43,0.45)] sm:p-8">
+    <section className="w-full">
       <div className="mb-6">
         <div className="flex items-center gap-2">
           <span className="h-px w-6 bg-accent" aria-hidden="true" />
