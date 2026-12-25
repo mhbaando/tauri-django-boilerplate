@@ -133,7 +133,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   className={[
                     "flex h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 text-left text-sm font-medium transition-colors",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/60",
-                    isActive("/users/list") || isActive("/users/permissions")
+                    pathname.startsWith("/users")
                       ? "text-sidebar-accent-foreground"
                       : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                   ].join(" ")}
@@ -257,7 +257,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   ? "Users / Permissions"
                   : pathname.startsWith("/users/list")
                     ? "Users / List"
-                    : pathname === "/management/blocked-devices"
+                    : pathname.startsWith("/users/")
+                      ? "Users / Profile"
+                      : pathname === "/management/blocked-devices"
                       ? "Management / Blocked Devices"
                       : pathname === "/management/audit-logs"
                         ? "Management / Audit Logs"

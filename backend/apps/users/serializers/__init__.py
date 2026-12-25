@@ -1,3 +1,13 @@
-from .user import UserCreateSerializer, UserSerializer, UserUpdateSerializer
+from .user import (
+    UserCreateSerializer,
+    UserPasswordChangeSerializer,
+    UserSerializer,
+    UserUpdateSerializer,
+)
 
-__all__ = ["UserCreateSerializer", "UserSerializer", "UserUpdateSerializer"]
+__all__ = [
+    "UserCreateSerializer",
+    "UserPasswordChangeSerializer",
+    "UserSerializer",
+    "UserUpdateSerializer",
+]

@@ -1,3 +1,3 @@
-from .user import create_user, delete_user, update_user
+from .user import change_user_password, create_user, delete_user, update_user
 
-__all__ = ["create_user", "delete_user", "update_user"]
+__all__ = ["change_user_password", "create_user", "delete_user", "update_user"]

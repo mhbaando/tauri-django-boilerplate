@@ -134,3 +134,22 @@ def delete_user(*, user: User, actor: User | None = None) -> None:
         changes={"before": before, "after": {"is_deleted": True}},
         metadata={"email": user.email},
     )
+
+
+@transaction.atomic
+def change_user_password(*, user: User, new_password: str, actor: User | None = None) -> User:
+    validate_password_strength(new_password, user=user)
+    user.set_password(new_password)
+    if actor is not None:
+        user.updated_by = actor
+    user.save(update_fields=["password", "updated_by", "updated_at"])
+    record_audit(
+        action="user.password_changed",
+        actor=actor,
+        target_type="user",
+        target_id=str(user.id),
+        outcome="success",
+        status_code=200,
+        metadata={"email": user.email},
+    )
+    return user

@@ -56,3 +56,17 @@ class UserUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ["email", "first_name", "last_name", "phone", "photo"]
+
+
+class UserPasswordChangeSerializer(serializers.Serializer):
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    confirm_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        try:
+            validate_password_strength(attrs["new_password"])
+        except DomainValidationError as exc:
+            raise serializers.ValidationError({"new_password": str(exc)}) from exc
+        return attrs

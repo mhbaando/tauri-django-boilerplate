@@ -172,3 +172,45 @@ def test_delete_user_soft_deletes(authed_client, user):
 
     res = authed_client.get(f"/api/v1/users/{target.id}/")
     _assert_error(res, 404)
+
+
+@pytest.mark.django_db
+def test_change_user_password_validates_and_updates(authed_client, user):
+    target = User.objects.create_user(email="pw-target@example.com", password="Old-Passw0rd!42")
+    weak = authed_client.post(
+        f"/api/v1/users/{target.id}/change-password/",
+        {"new_password": "short", "confirm_password": "short"},
+        format="json",
+    )
+    _assert_error(weak, 400)
+
+    mismatch = authed_client.post(
+        f"/api/v1/users/{target.id}/change-password/",
+        {"new_password": "N3w-Str0ng-Pass!84", "confirm_password": "Other-Pass!99"},
+        format="json",
+    )
+    _assert_error(mismatch, 400)
+
+    res = authed_client.post(
+        f"/api/v1/users/{target.id}/change-password/",
+        {"new_password": "N3w-Str0ng-Pass!84", "confirm_password": "N3w-Str0ng-Pass!84"},
+        format="json",
+    )
+    _assert_success(res)
+    target.refresh_from_db()
+    assert target.check_password("N3w-Str0ng-Pass!84")
+    assert not target.check_password("Old-Passw0rd!42")
+
+
+@pytest.mark.django_db
+def test_admin_reset_password_sends_device_agnostic_code(authed_client, user, mailoutbox):
+    target = User.objects.create_user(email="reset-target@example.com", password="Old-Passw0rd!42")
+    res = authed_client.post(f"/api/v1/users/{target.id}/reset-password/", format="json")
+    _assert_success(res)
+    assert len(mailoutbox) == 1
+    assert target.email in mailoutbox[0].to
+    from apps.auth.models import PasswordResetChallenge
+
+    challenge = PasswordResetChallenge.objects.get(user=target)
+    assert challenge.device_id == ""
+    assert challenge.verified_at is None

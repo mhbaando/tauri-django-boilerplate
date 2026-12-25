@@ -21,6 +21,7 @@ import { Route as AuthVerifyOtpRouteImport } from './routes/_auth/verify-otp'
 import { Route as AppManagementAuditLogsIndexRouteImport } from './routes/_app/management/audit-logs/index'
 import { Route as AppManagementBlockedDevicesIndexRouteImport } from './routes/_app/management/blocked-devices/index'
 import { Route as AppManagementErrorLogsIndexRouteImport } from './routes/_app/management/error-logs/index'
+import { Route as AppUsersUserIdIndexRouteImport } from './routes/_app/users/$userId/index'
 import { Route as AppUsersListIndexRouteImport } from './routes/_app/users/list/index'
 import { Route as AppUsersPermissionsIndexRouteImport } from './routes/_app/users/permissions/index'
 
@@ -85,6 +86,11 @@ const AppManagementErrorLogsIndexRoute =
     path: '/management/error-logs/',
     getParentRoute: () => AppRouteRoute,
   } as any)
+const AppUsersUserIdIndexRoute = AppUsersUserIdIndexRouteImport.update({
+  id: '/users/$userId/',
+  path: '/users/$userId/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppUsersListIndexRoute = AppUsersListIndexRouteImport.update({
   id: '/users/list/',
   path: '/users/list/',
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/management/audit-logs/': typeof AppManagementAuditLogsIndexRoute
   '/management/blocked-devices/': typeof AppManagementBlockedDevicesIndexRoute
   '/management/error-logs/': typeof AppManagementErrorLogsIndexRoute
+  '/users/$userId/': typeof AppUsersUserIdIndexRoute
   '/users/list/': typeof AppUsersListIndexRoute
   '/users/permissions/': typeof AppUsersPermissionsIndexRoute
 }
@@ -122,6 +129,7 @@ export interface FileRoutesByTo {
   '/management/audit-logs': typeof AppManagementAuditLogsIndexRoute
   '/management/blocked-devices': typeof AppManagementBlockedDevicesIndexRoute
   '/management/error-logs': typeof AppManagementErrorLogsIndexRoute
+  '/users/$userId': typeof AppUsersUserIdIndexRoute
   '/users/list': typeof AppUsersListIndexRoute
   '/users/permissions': typeof AppUsersPermissionsIndexRoute
 }
@@ -139,6 +147,7 @@ export interface FileRoutesById {
   '/_app/management/audit-logs/': typeof AppManagementAuditLogsIndexRoute
   '/_app/management/blocked-devices/': typeof AppManagementBlockedDevicesIndexRoute
   '/_app/management/error-logs/': typeof AppManagementErrorLogsIndexRoute
+  '/_app/users/$userId/': typeof AppUsersUserIdIndexRoute
   '/_app/users/list/': typeof AppUsersListIndexRoute
   '/_app/users/permissions/': typeof AppUsersPermissionsIndexRoute
 }
@@ -155,6 +164,7 @@ export interface FileRouteTypes {
     | '/management/audit-logs/'
     | '/management/blocked-devices/'
     | '/management/error-logs/'
+    | '/users/$userId/'
     | '/users/list/'
     | '/users/permissions/'
   fileRoutesByTo: FileRoutesByTo
@@ -169,6 +179,7 @@ export interface FileRouteTypes {
     | '/management/audit-logs'
     | '/management/blocked-devices'
     | '/management/error-logs'
+    | '/users/$userId'
     | '/users/list'
     | '/users/permissions'
   id:
@@ -185,6 +196,7 @@ export interface FileRouteTypes {
     | '/_app/management/audit-logs/'
     | '/_app/management/blocked-devices/'
     | '/_app/management/error-logs/'
+    | '/_app/users/$userId/'
     | '/_app/users/list/'
     | '/_app/users/permissions/'
   fileRoutesById: FileRoutesById
@@ -281,6 +293,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppManagementErrorLogsIndexRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/users/$userId/': {
+      id: '/_app/users/$userId/'
+      path: '/users/$userId'
+      fullPath: '/users/$userId/'
+      preLoaderRoute: typeof AppUsersUserIdIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/users/list/': {
       id: '/_app/users/list/'
       path: '/users/list'
@@ -303,6 +322,7 @@ interface AppRouteRouteChildren {
   AppManagementAuditLogsIndexRoute: typeof AppManagementAuditLogsIndexRoute
   AppManagementBlockedDevicesIndexRoute: typeof AppManagementBlockedDevicesIndexRoute
   AppManagementErrorLogsIndexRoute: typeof AppManagementErrorLogsIndexRoute
+  AppUsersUserIdIndexRoute: typeof AppUsersUserIdIndexRoute
   AppUsersListIndexRoute: typeof AppUsersListIndexRoute
   AppUsersPermissionsIndexRoute: typeof AppUsersPermissionsIndexRoute
 }
@@ -312,6 +332,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppManagementAuditLogsIndexRoute: AppManagementAuditLogsIndexRoute,
   AppManagementBlockedDevicesIndexRoute: AppManagementBlockedDevicesIndexRoute,
   AppManagementErrorLogsIndexRoute: AppManagementErrorLogsIndexRoute,
+  AppUsersUserIdIndexRoute: AppUsersUserIdIndexRoute,
   AppUsersListIndexRoute: AppUsersListIndexRoute,
   AppUsersPermissionsIndexRoute: AppUsersPermissionsIndexRoute,
 }

@@ -84,6 +84,8 @@ pub fn run() {
             commands::users::user_block,
             commands::users::user_unblock,
             commands::users::user_delete,
+            commands::users::user_change_password,
+            commands::users::user_reset_password,
             commands::auth::auth_login,
             commands::auth::auth_verify_otp,
             commands::auth::auth_refresh_token,

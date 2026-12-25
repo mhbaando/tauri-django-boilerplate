@@ -1,3 +1,5 @@
+from django.db.models import Q
+
 from apps.auth.models import PasswordResetChallenge
 
 
@@ -22,10 +24,10 @@ def get_active_code_reset_for_update(*, user, device_id: str) -> PasswordResetCh
         PasswordResetChallenge.objects.select_for_update()
         .filter(
             user=user,
-            device_id=device_id.strip(),
             consumed_at__isnull=True,
             verified_at__isnull=True,
         )
+        .filter(Q(device_id=device_id.strip()) | Q(device_id=""))
         .order_by("-created_at")
         .first()
     )

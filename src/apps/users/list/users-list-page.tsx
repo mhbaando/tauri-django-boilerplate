@@ -1,6 +1,5 @@
 import {
   Ban,
-  Eye,
   LoaderCircle,
   Pencil,
   Phone,
@@ -11,6 +10,7 @@ import {
   User,
   UserPlus,
 } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 
@@ -35,7 +35,6 @@ import {
   blockUser,
   createUser,
   deleteUser,
-  fetchUser,
   fetchUsers,
   unblockUser,
   updateUser,
@@ -74,20 +73,10 @@ function dataUrlToBase64(dataUrl: string): string {
   return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
 }
 
-function DetailRow({ label, value }: { label: string; value: string | null | undefined }) {
-  return (
-    <div className="flex items-start justify-between gap-4 border-b border-border/60 py-2 last:border-0">
-      <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
-      <span className="min-w-0 text-right font-mono text-xs break-all text-foreground">
-        {value === null || value === undefined || value === "" ? "—" : value}
-      </span>
-    </div>
-  );
-}
-
 export function UsersListPage() {
   usePageTitle("Users");
   const confirm = useConfirm();
+  const navigate = useNavigate();
 
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [count, setCount] = useState(0);
@@ -97,8 +86,6 @@ export function UsersListPage() {
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [actionId, setActionId] = useState<string | null>(null);
-
-  const [profileUser, setProfileUser] = useState<UserRecord | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserRecord | null>(null);
@@ -192,19 +179,6 @@ export function UsersListPage() {
       setPhotoPreview(dataUrl);
     } catch {
       toastError("Could not read photo", "Please try another image.");
-    }
-  };
-
-  const openProfile = async (user: UserRecord) => {
-    setProfileUser(user);
-    try {
-      const detail = await fetchUser(user.id);
-      setProfileUser(detail);
-    } catch (error) {
-      toastError(
-        "Could not refresh profile",
-        error instanceof ApiError ? error.message : "Showing cached user data.",
-      );
     }
   };
 
@@ -404,25 +378,13 @@ export function UsersListPage() {
     {
       id: "actions",
       header: "Actions",
-      headerClassName: "w-[156px] text-right",
-      className: "w-[156px] text-right",
+      headerClassName: "w-[124px] text-right",
+      className: "w-[124px] text-right",
       cell: (user) => {
         const busy = actionId === user.id;
         const actionLabel = user.is_active ? "Block" : "Unblock";
         return (
           <div className="flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="outline"
-              disabled={Boolean(actionId)}
-              onClick={() => void openProfile(user)}
-              aria-label={`View profile ${user.email}`}
-              title="View profile"
-              className="size-8 rounded-[8px]"
-            >
-              <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
-            </Button>
             <Button
               type="button"
               size="icon-sm"
@@ -493,6 +455,7 @@ export function UsersListPage() {
         columns={columns}
         rows={users}
         getRowId={(user) => user.id}
+        onRowClick={(user) => void navigate({ to: "/users/$userId", params: { userId: user.id } })}
         loading={loading}
         loadingRows={5}
         emptyTitle="No users found"
@@ -728,53 +691,6 @@ export function UsersListPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={profileUser !== null}
-        onOpenChange={(open) => {
-          if (!open) setProfileUser(null);
-        }}
-      >
-        <DialogContent className="rounded-2xl border-none p-5 ring-1 ring-border sm:max-w-lg">
-          {profileUser && (
-            <>
-              <DialogHeader>
-                <div className="flex items-center gap-3">
-                  <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted font-mono text-xs text-muted-foreground">
-                    {profileUser.photo ? (
-                      <img
-                        src={profileUser.photo}
-                        alt=""
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      userInitials(profileUser)
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <DialogTitle className="truncate text-base font-semibold">
-                      {profileUser.full_name || profileUser.email}
-                    </DialogTitle>
-                    <DialogDescription className="truncate">
-                      {profileUser.email}
-                    </DialogDescription>
-                  </div>
-                </div>
-              </DialogHeader>
-
-              <div className="space-y-0">
-                <DetailRow label="User ID" value={profileUser.id} />
-                <DetailRow label="Email" value={profileUser.email} />
-                <DetailRow label="Full name" value={profileUser.full_name} />
-                <DetailRow label="Phone" value={profileUser.phone} />
-                <DetailRow label="Role" value={profileUser.is_staff ? "Staff" : "Member"} />
-                <DetailRow label="Status" value={profileUser.is_active ? "Active" : "Blocked"} />
-                <DetailRow label="Created" value={profileUser.created_at} />
-                <DetailRow label="Updated" value={profileUser.updated_at} />
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

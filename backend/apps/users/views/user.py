@@ -1,12 +1,21 @@
 from rest_framework import status, viewsets
+from rest_framework.decorators import action
 
+from apps.auth.services.password_reset import request_password_reset
+from apps.permissions.permissions import HasDjangoPermission
 from apps.users.selectors.user import list_users
 from apps.users.serializers import (
     UserCreateSerializer,
+    UserPasswordChangeSerializer,
     UserSerializer,
     UserUpdateSerializer,
 )
-from apps.users.services import create_user, delete_user, update_user
+from apps.users.services import (
+    change_user_password,
+    create_user,
+    delete_user,
+    update_user,
+)
 from common.pagination import PaginatedListMixin
 from common.responses import success_response
 
@@ -61,3 +70,30 @@ class UserViewSet(PaginatedListMixin, viewsets.ModelViewSet):
         instance = self.get_object()
         delete_user(user=instance, actor=request.user)
         return success_response([], status=status.HTTP_200_OK)
+
+    def get_permissions(self):
+        if self.action in {"change_password", "reset_password"}:
+            return [HasDjangoPermission("users.change_user")]
+        return super().get_permissions()
+
+    @action(detail=True, methods=["post"], url_path="change-password")
+    def change_password(self, request, pk=None, *args, **kwargs):
+        serializer = UserPasswordChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = self.get_object()
+        change_user_password(
+            user=user,
+            new_password=serializer.validated_data["new_password"],
+            actor=request.user,
+        )
+        return success_response({"changed": True})
+
+    @action(detail=True, methods=["post"], url_path="reset-password")
+    def reset_password(self, request, pk=None, *args, **kwargs):
+        user = self.get_object()
+        request_password_reset(
+            email=user.email,
+            device_id="",
+            ip_address=request.META.get("REMOTE_ADDR") or None,
+        )
+        return success_response({"requested": True})

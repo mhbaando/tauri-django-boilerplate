@@ -294,7 +294,21 @@ export function DataTable<T>({
                     onRowClick &&
                       "cursor-pointer focus-visible:bg-muted/50 focus-visible:outline-none",
                   )}
-                  onClick={onRowClick ? () => onRowClick(row, rowIndex) : undefined}
+                  onClick={
+                    onRowClick
+                      ? (event) => {
+                          const target = event.target as HTMLElement | null;
+                          if (
+                            target?.closest(
+                              "button, a, input, select, textarea, [role='button']",
+                            )
+                          ) {
+                            return;
+                          }
+                          onRowClick(row, rowIndex);
+                        }
+                      : undefined
+                  }
                   onKeyDown={
                     onRowClick
                       ? (event) => handleRowKeyDown(event, row, rowIndex)

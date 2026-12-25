@@ -73,3 +73,18 @@ export async function unblockUser(id: string) {
 export async function deleteUser(id: string) {
   return invokeCommand<{ deleted: boolean }>("user_delete", { input: { id } });
 }
+
+
+export async function changeUserPassword(input: {
+  id: string;
+  new_password: string;
+  confirm_password: string;
+}) {
+  return invokeCommand<{ changed: boolean }>("user_change_password", { input });
+}
+
+export async function resetUserPassword(id: string) {
+  return invokeCommand<{ requested: boolean }>("user_reset_password", {
+    input: { id },
+  });
+}

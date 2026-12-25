@@ -327,3 +327,57 @@ pub async fn user_delete(
     let _data: Value = session.delete(&format!("/api/v1/users/{id}/")).await?;
     Ok(UserDeleteResponse { deleted: true })
 }
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct UserChangePasswordInput {
+    pub id: String,
+    pub new_password: String,
+    pub confirm_password: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UserPasswordChangeResponse {
+    pub changed: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UserPasswordResetResponse {
+    pub requested: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct ChangePasswordPayload {
+    new_password: String,
+    confirm_password: String,
+}
+
+#[tauri::command]
+pub async fn user_change_password(
+    session: State<'_, AuthSession>,
+    input: UserChangePasswordInput,
+) -> Result<UserPasswordChangeResponse, ApiError> {
+    let id = validate_id(&input.id)?;
+    let payload = ChangePasswordPayload {
+        new_password: input.new_password,
+        confirm_password: input.confirm_password,
+    };
+    session
+        .post::<Value, _>(&format!("/api/v1/users/{id}/change-password/"), &payload)
+        .await?;
+    Ok(UserPasswordChangeResponse { changed: true })
+}
+
+#[tauri::command]
+pub async fn user_reset_password(
+    session: State<'_, AuthSession>,
+    input: UserIdInput,
+) -> Result<UserPasswordResetResponse, ApiError> {
+    let id = validate_id(&input.id)?;
+    let _data: Value = session
+        .post(
+            &format!("/api/v1/users/{id}/reset-password/"),
+            &serde_json::json!({}),
+        )
+        .await?;
+    Ok(UserPasswordResetResponse { requested: true })
+}

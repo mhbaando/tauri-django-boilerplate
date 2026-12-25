@@ -152,6 +152,10 @@ def verify_password_reset(
             now = timezone.now()
             token = generate_reset_token()
             challenge.verified_at = now
+            if not challenge.device_id:
+                # Admin-issued reset codes have no device yet; bind to the device
+                # that successfully verifies the code so the token stays device-bound.
+                challenge.device_id = normalized_device_id
             challenge.reset_token_hash = hash_reset_token(token)
             challenge.token_expires_at = now + timedelta(
                 minutes=settings.PASSWORD_RESET_TOKEN_TTL_MINUTES
@@ -159,6 +163,7 @@ def verify_password_reset(
             challenge.save(
                 update_fields=[
                     "verified_at",
+                    "device_id",
                     "reset_token_hash",
                     "token_expires_at",
                     "updated_at",
