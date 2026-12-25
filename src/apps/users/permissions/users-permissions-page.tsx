@@ -99,7 +99,7 @@ export function UsersPermissionsPage() {
           if (current !== null && response.results.some((group) => group.id === current)) {
             return current;
           }
-          return response.results[0]?.id ?? null;
+          return null;
         });
       } catch (error) {
         if (!active) return;
@@ -342,8 +342,14 @@ export function UsersPermissionsPage() {
                   >
                     <button
                       type="button"
-                      onClick={() => setSelectedGroupId(group.id)}
+                      onClick={() =>
+                        setSelectedGroupId((current) =>
+                          current === group.id ? null : group.id,
+                        )
+                      }
+                      aria-pressed={selected}
                       aria-current={selected ? "true" : undefined}
+                      title={selected ? "Click again to deselect group" : `Select ${group.name}`}
                       className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[8px] p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                     >
                       <span
