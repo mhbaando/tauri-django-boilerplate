@@ -13,7 +13,10 @@ class PasswordResetChallenge(BaseModel):
         on_delete=models.CASCADE,
         related_name="password_reset_challenges",
     )
+    device_id = models.CharField(max_length=128, blank=True, default="")
     code_hash = models.CharField(max_length=255)
+    reset_token_hash = models.CharField(max_length=255, blank=True, default="")
+    token_expires_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField()
     attempts = models.PositiveSmallIntegerField(default=0)
     max_attempts = models.PositiveSmallIntegerField(default=2)

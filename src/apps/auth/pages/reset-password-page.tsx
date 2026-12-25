@@ -1,15 +1,15 @@
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, KeyRound, LoaderCircle, Mail } from "lucide-react";
+import { ArrowLeft, LoaderCircle, Mail, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { confirmPasswordReset } from "../api";
+import { verifyPasswordReset } from "../api";
 import { isBlockedError } from "../errors";
 import { OtpInput } from "../components/otp-input";
-import { PasswordInput } from "../components/password-input";
 import {
   clearPendingPasswordResetEmail,
   getPendingPasswordResetEmail,
+  setPasswordResetVerified,
 } from "../session";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/hooks/use-page-title";
@@ -17,12 +17,10 @@ import { ApiError } from "@/lib/api-client";
 import { toastError, toastSuccess } from "@/lib/toast";
 
 export function ResetPasswordPage() {
-  usePageTitle("Reset password");
+  usePageTitle("Verify reset code");
   const navigate = useNavigate();
   const [email] = useState<string | null>(() => getPendingPasswordResetEmail());
   const [code, setCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   if (!email) {
@@ -33,41 +31,27 @@ export function ResetPasswordPage() {
     event.preventDefault();
     if (submitting) return;
 
-    let validationMessage: string | null = null;
     if (code.length !== 6) {
-      validationMessage = "Enter the 6-digit reset code.";
-    } else if (!newPassword) {
-      validationMessage = "Enter a new password.";
-    } else if (newPassword !== confirmPassword) {
-      validationMessage = "Passwords do not match.";
-    }
-    if (validationMessage) {
-      toastError("Check your details", validationMessage);
+      toastError("Check your code", "Enter the 6-digit reset code.");
       return;
     }
 
     setSubmitting(true);
-
     try {
-      await confirmPasswordReset({
-        email,
-        code,
-        new_password: newPassword,
-        confirm_password: confirmPassword,
-      });
-      clearPendingPasswordResetEmail();
-      toastSuccess("Password updated", "Sign in with your new password.");
-      void navigate({ to: "/login", replace: true });
-    } catch (resetError) {
+      await verifyPasswordReset({ email, code });
+      setPasswordResetVerified();
+      toastSuccess("Code verified", "Choose your new password.");
+      void navigate({ to: "/new-password" });
+    } catch (error) {
       const message =
-        resetError instanceof ApiError
-          ? resetError.message
-          : "Could not reset your password. Please try again.";
-      if (isBlockedError(resetError)) {
+        error instanceof ApiError
+          ? error.message
+          : "Could not verify the reset code. Please try again.";
+      if (isBlockedError(error)) {
         toastError("Access blocked", message);
         void navigate({ to: "/blocked", replace: true });
       } else {
-        toastError("Password reset failed", message);
+        toastError("Verification failed", message);
       }
     } finally {
       setSubmitting(false);
@@ -84,24 +68,19 @@ export function ResetPasswordPage() {
           </p>
         </div>
         <h1 className="mt-3 text-[32px] leading-[1.08] font-bold tracking-[-0.03em]">
-          Set a new password
+          Verify your reset code
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           Enter the 6-digit code sent to{" "}
-          <span className="font-medium break-all text-foreground">{email}</span> and choose a new
-          password.
+          <span className="font-medium break-all text-foreground">{email}</span>. This code is
+          bound to this device.
         </p>
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <label
-              htmlFor="reset-code"
-              className="text-sm font-medium text-foreground"
-            >
-              Reset code
-            </label>
+            <span className="text-sm font-medium text-foreground">Reset code</span>
             <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
               <Mail size={12} strokeWidth={1.75} aria-hidden="true" />
               Check your inbox
@@ -116,56 +95,22 @@ export function ResetPasswordPage() {
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label htmlFor="reset-new-password" className="text-sm font-medium text-foreground">
-            New password
-          </label>
-          <PasswordInput
-            id="reset-new-password"
-            name="new_password"
-            autoComplete="new-password"
-            placeholder="Enter a new password"
-            value={newPassword}
-            onChange={(event) => {
-              setNewPassword(event.target.value);
-            }}
-            disabled={submitting}
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor="reset-confirm-password" className="text-sm font-medium text-foreground">
-            Confirm new password
-          </label>
-          <PasswordInput
-            id="reset-confirm-password"
-            name="confirm_password"
-            autoComplete="new-password"
-            placeholder="Repeat your new password"
-            value={confirmPassword}
-            onChange={(event) => {
-              setConfirmPassword(event.target.value);
-            }}
-            disabled={submitting}
-          />
-        </div>
-
         <Button
           type="submit"
           size="lg"
-          disabled={submitting}
+          disabled={submitting || code.length !== 6}
           aria-busy={submitting}
           className="h-11 w-full rounded-[8px] text-sm font-semibold"
         >
           {submitting ? (
             <>
               <LoaderCircle size={17} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-              Updating…
+              Verifying…
             </>
           ) : (
             <>
-              <KeyRound size={16} strokeWidth={1.75} aria-hidden="true" />
-              Update password
+              <ShieldCheck size={16} strokeWidth={1.75} aria-hidden="true" />
+              Verify code
             </>
           )}
         </Button>
@@ -182,7 +127,7 @@ export function ResetPasswordPage() {
         <Link
           to="/forgot-password"
           onClick={() => clearPendingPasswordResetEmail()}
-          className="text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 rounded-sm"
+          className="rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         >
           Request a new code
         </Link>

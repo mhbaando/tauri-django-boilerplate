@@ -1,5 +1,5 @@
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
@@ -47,6 +47,13 @@ pub struct AuthSession {
     client: ApiClient,
     store: Arc<SecureTokenStore>,
     refresh_lock: Arc<Mutex<()>>,
+    reset_token: Arc<StdMutex<Option<StoredResetToken>>>,
+}
+
+#[derive(Clone)]
+struct StoredResetToken {
+    device_id: String,
+    token: String,
 }
 
 impl AuthSession {
@@ -55,6 +62,7 @@ impl AuthSession {
             client,
             store: Arc::new(SecureTokenStore::new()),
             refresh_lock: Arc::new(Mutex::new(())),
+            reset_token: Arc::new(StdMutex::new(None)),
         }
     }
 
@@ -81,11 +89,50 @@ impl AuthSession {
     }
 
     pub async fn logout(&self) -> Result<(), ApiError> {
+        self.clear_reset_token();
         let device_id = self.device_id();
         if device_id.is_empty() {
             return Ok(());
         }
         self.store.clear(&device_id)
+    }
+
+    /// Keeps the short-lived password-reset token in process memory only;
+    /// it is bound to this device's id and never returned to the frontend.
+    pub fn save_reset_token(&self, token: &str) -> Result<(), ApiError> {
+        let device_id = self.device_id();
+        if device_id.is_empty() {
+            return Err(ApiError::unauthorized("Device identity is not registered."));
+        }
+        let mut guard = self
+            .reset_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        *guard = Some(StoredResetToken {
+            device_id,
+            token: token.to_string(),
+        });
+        Ok(())
+    }
+
+    pub fn get_reset_token(&self) -> Option<String> {
+        let device_id = self.device_id();
+        let guard = self
+            .reset_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        guard
+            .as_ref()
+            .filter(|stored| stored.device_id == device_id)
+            .map(|stored| stored.token.clone())
+    }
+
+    pub fn clear_reset_token(&self) {
+        let mut guard = self
+            .reset_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        *guard = None;
     }
 
     fn load_tokens(&self) -> Result<Option<StoredTokens>, ApiError> {

@@ -77,6 +77,7 @@ pub fn run() {
             commands::auth::auth_logout,
             commands::auth::auth_session_status,
             commands::auth::auth_request_password_reset,
+            commands::auth::auth_verify_password_reset,
             commands::auth::auth_confirm_password_reset,
         ])
         .run(tauri::generate_context!())

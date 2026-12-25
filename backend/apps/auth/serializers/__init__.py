@@ -4,6 +4,7 @@ from .auth import (
     LoginSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    PasswordResetVerifySerializer,
     VerifyOTPSerializer,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "LoginSerializer",
     "PasswordResetConfirmSerializer",
     "PasswordResetRequestSerializer",
+    "PasswordResetVerifySerializer",
     "VerifyOTPSerializer",
 ]

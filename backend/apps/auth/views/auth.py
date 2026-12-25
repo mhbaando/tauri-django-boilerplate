@@ -8,12 +8,17 @@ from apps.auth.serializers.auth import (
     LoginSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    PasswordResetVerifySerializer,
     VerifyOTPSerializer,
 )
 from apps.auth.services.auth import login_with_password, verify_otp_and_issue_tokens
-from apps.auth.services.password_reset import confirm_password_reset, request_password_reset
+from apps.auth.services.password_reset import (
+    confirm_password_reset,
+    request_password_reset,
+    verify_password_reset,
+)
 from apps.auth.services.tokens import authenticate_access_token
-from common.exceptions import AccessDeniedError, AuthenticationError
+from common.exceptions import AccessDeniedError, AuthenticationError, ValidationError
 from common.responses import success_response
 
 
@@ -86,6 +91,14 @@ class RefreshTokenView(EnvelopeTokenViewMixin, TokenRefreshView):
     serializer_class = DeviceBoundRefreshSerializer
 
 
+def _require_device_match(request, device_id: str) -> str:
+    device_id = (device_id or "").strip()
+    header_device_id = (request.headers.get("X-Device-Id") or "").strip()
+    if not device_id or not header_device_id or device_id != header_device_id:
+        raise ValidationError("Device verification failed.")
+    return device_id
+
+
 class PasswordResetRequestView(APIView):
     rate_limit_scope = "auth_password_reset_request"
     permission_classes = [AllowAny]
@@ -94,11 +107,35 @@ class PasswordResetRequestView(APIView):
     def post(self, request, *args, **kwargs):
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        device_id = _require_device_match(request, serializer.validated_data["device_id"])
         request_password_reset(
             email=serializer.validated_data["email"],
+            device_id=device_id,
             ip_address=_client_ip(request),
         )
         return success_response({"requested": True})
+
+
+class PasswordResetVerifyView(APIView):
+    rate_limit_scope = "auth_password_reset_verify"
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request, *args, **kwargs):
+        serializer = PasswordResetVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        device_id = _require_device_match(request, serializer.validated_data["device_id"])
+        reset_token, expires_in = verify_password_reset(
+            email=serializer.validated_data["email"],
+            device_id=device_id,
+            code=serializer.validated_data["code"],
+        )
+        return success_response(
+            {
+                "reset_token": reset_token,
+                "expires_in": expires_in,
+            }
+        )
 
 
 class PasswordResetConfirmView(APIView):
@@ -109,16 +146,18 @@ class PasswordResetConfirmView(APIView):
     def post(self, request, *args, **kwargs):
         serializer = PasswordResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        header_device_id = (request.headers.get("X-Device-Id") or "").strip()
+        if not header_device_id:
+            raise ValidationError("Device verification failed.")
         confirm_password_reset(
-            email=serializer.validated_data["email"],
-            code=serializer.validated_data["code"],
+            reset_token=serializer.validated_data["reset_token"],
+            device_id=header_device_id,
             new_password=serializer.validated_data["new_password"],
         )
         return success_response({"reset": True})
 
 
 class SessionStatusView(APIView):
-    rate_limit_scope = "auth_session_status"
     """Public device/session probe used during splash bootstrap.
 
     Blocked devices/IPs are rejected with 403 ``Access denied.`` by BlocklistMiddleware
@@ -126,6 +165,7 @@ class SessionStatusView(APIView):
     blocked users raise AccessDeniedError so the client can show the blocked screen.
     """
 
+    rate_limit_scope = "auth_session_status"
     permission_classes = [AllowAny]
     authentication_classes = []
 

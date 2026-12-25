@@ -4,6 +4,7 @@ from apps.auth.views import (
     LoginView,
     PasswordResetConfirmView,
     PasswordResetRequestView,
+    PasswordResetVerifyView,
     RefreshTokenView,
     SessionStatusView,
     VerifyOTPView,
@@ -18,6 +19,11 @@ urlpatterns = [
         "password-reset/request/",
         PasswordResetRequestView.as_view(),
         name="auth_password_reset_request",
+    ),
+    path(
+        "password-reset/verify/",
+        PasswordResetVerifyView.as_view(),
+        name="auth_password_reset_verify",
     ),
     path(
         "password-reset/confirm/",

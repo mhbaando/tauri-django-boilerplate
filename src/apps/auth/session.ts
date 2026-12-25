@@ -7,6 +7,7 @@ const PENDING_PASSWORD_RESET_KEY = "boilerplate.auth.pending-password-reset";
 // The password is kept in module memory only so a user can resend the OTP
 // without persisting credentials in storage. A reload prompts for confirmation.
 let pendingPassword: string | null = null;
+let passwordResetVerified = false;
 
 function readStorage<T>(storage: Storage, key: string): T | null {
   try {
@@ -109,6 +110,7 @@ export function getPendingPasswordResetEmail(): string | null {
 }
 
 export function savePendingPasswordResetEmail(email: string): void {
+  passwordResetVerified = false;
   window.sessionStorage.setItem(
     PENDING_PASSWORD_RESET_KEY,
     JSON.stringify({ email: email.trim().toLowerCase() }),
@@ -116,5 +118,14 @@ export function savePendingPasswordResetEmail(email: string): void {
 }
 
 export function clearPendingPasswordResetEmail(): void {
+  passwordResetVerified = false;
   window.sessionStorage.removeItem(PENDING_PASSWORD_RESET_KEY);
+}
+
+export function setPasswordResetVerified(): void {
+  passwordResetVerified = true;
+}
+
+export function isPasswordResetVerified(): boolean {
+  return passwordResetVerified;
 }

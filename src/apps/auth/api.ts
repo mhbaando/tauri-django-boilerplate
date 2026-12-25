@@ -1,4 +1,5 @@
 import { ApiError, apiRequest } from "@/lib/api-client";
+import { getDeviceId } from "@/lib/device-id";
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri-command";
 import { hasSession } from "./session";
 
@@ -79,9 +80,17 @@ export type PasswordResetRequestResponse = {
   requested: boolean;
 };
 
-export type PasswordResetConfirmInput = {
+export type PasswordResetVerifyInput = {
   email: string;
   code: string;
+};
+
+export type PasswordResetVerifyResponse = {
+  verified: boolean;
+  expires_in: number;
+};
+
+export type PasswordResetConfirmInput = {
   new_password: string;
   confirm_password: string;
 };
@@ -90,26 +99,68 @@ export type PasswordResetConfirmResponse = {
   reset: boolean;
 };
 
+// Browser-dev fallback only; desktop tokens stay in Rust memory.
+let browserResetToken: string | null = null;
+
 export async function requestPasswordReset(input: PasswordResetRequestInput) {
   if (isTauriRuntime()) {
     return invokeCommand<PasswordResetRequestResponse>("auth_request_password_reset", { input });
   }
+  const deviceId = getDeviceId();
   return apiRequest<PasswordResetRequestResponse>("/api/v1/auth/password-reset/request/", {
     method: "POST",
-    body: JSON.stringify(input),
+    headers: { "X-Device-Id": deviceId },
+    body: JSON.stringify({ email: input.email, device_id: deviceId }),
   });
+}
+
+export async function verifyPasswordReset(input: PasswordResetVerifyInput) {
+  if (isTauriRuntime()) {
+    return invokeCommand<PasswordResetVerifyResponse>("auth_verify_password_reset", { input });
+  }
+  const deviceId = getDeviceId();
+  const response = await apiRequest<{ reset_token: string; expires_in: number }>(
+    "/api/v1/auth/password-reset/verify/",
+    {
+      method: "POST",
+      headers: { "X-Device-Id": deviceId },
+      body: JSON.stringify({
+        email: input.email,
+        code: input.code,
+        device_id: deviceId,
+      }),
+    },
+  );
+  browserResetToken = response.reset_token;
+  return {
+    verified: true,
+    expires_in: response.expires_in,
+  } satisfies PasswordResetVerifyResponse;
 }
 
 export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
   if (isTauriRuntime()) {
     return invokeCommand<PasswordResetConfirmResponse>("auth_confirm_password_reset", { input });
   }
-  return apiRequest<PasswordResetConfirmResponse>("/api/v1/auth/password-reset/confirm/", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
+  if (!browserResetToken) {
+    throw new ApiError("Verify your reset code before setting a new password.", 400);
+  }
+  const deviceId = getDeviceId();
+  const response = await apiRequest<PasswordResetConfirmResponse>(
+    "/api/v1/auth/password-reset/confirm/",
+    {
+      method: "POST",
+      headers: { "X-Device-Id": deviceId },
+      body: JSON.stringify({
+        reset_token: browserResetToken,
+        new_password: input.new_password,
+        confirm_password: input.confirm_password,
+      }),
+    },
+  );
+  browserResetToken = null;
+  return response;
 }
-
 
 export type BootStatus = "blocked" | "unauthenticated" | "authenticated";
 

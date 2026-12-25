@@ -111,25 +111,43 @@ class DeviceBoundRefreshSerializer(TokenRefreshSerializer):
 
 class PasswordResetRequestSerializer(serializers.Serializer):
     email = serializers.EmailField()
+    device_id = serializers.CharField(max_length=128)
 
     def validate_email(self, value: str) -> str:
         return value.strip().lower()
 
+    def validate_device_id(self, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Device id cannot be blank.")
+        return value
 
-class PasswordResetConfirmSerializer(serializers.Serializer):
+
+class PasswordResetVerifySerializer(serializers.Serializer):
     email = serializers.EmailField()
+    device_id = serializers.CharField(max_length=128)
     code = serializers.CharField(max_length=6, min_length=6, trim_whitespace=True)
-    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
-    confirm_password = serializers.CharField(write_only=True, trim_whitespace=False)
 
     def validate_email(self, value: str) -> str:
         return value.strip().lower()
+
+    def validate_device_id(self, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Device id cannot be blank.")
+        return value
 
     def validate_code(self, value: str) -> str:
         value = value.strip()
         if not value.isdigit() or len(value) != 6:
             raise serializers.ValidationError("Enter the 6-digit code.")
         return value
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    reset_token = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    confirm_password = serializers.CharField(write_only=True, trim_whitespace=False)
 
     def validate(self, attrs):
         if attrs["new_password"] != attrs["confirm_password"]:
