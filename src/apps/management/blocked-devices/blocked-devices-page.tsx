@@ -66,6 +66,7 @@ export function BlockedDevicesPage() {
   const [page, setPage] = useState(1);
   const [blockTypeFilter, setBlockTypeFilter] = useState<BlockType | "">("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"active" | "inactive" | "">("");
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -87,6 +88,7 @@ export function BlockedDevicesPage() {
           page_size: PAGE_SIZE,
           block_type: blockTypeFilter || undefined,
           search: searchQuery || undefined,
+          status: statusFilter || undefined,
         });
         if (!active) return;
         setEntries(response.results);
@@ -107,7 +109,7 @@ export function BlockedDevicesPage() {
     return () => {
       active = false;
     };
-  }, [page, blockTypeFilter, searchQuery, refreshKey]);
+  }, [page, blockTypeFilter, searchQuery, statusFilter, refreshKey]);
 
   const reload = () => setRefreshKey((current) => current + 1);
 
@@ -201,6 +203,15 @@ export function BlockedDevicesPage() {
       ),
     },
     {
+      id: "status",
+      header: "Status",
+      cell: (entry) => (
+        <Badge variant={entry.is_active ? "destructive" : "outline"} className="text-[10px]">
+          {entry.is_active ? "Active" : "Unblocked"}
+        </Badge>
+      ),
+    },
+    {
       id: "value",
       header: "Value",
       cell: (entry) => (
@@ -235,22 +246,24 @@ export function BlockedDevicesPage() {
         const busy = actionId === entry.id;
         return (
           <div className="flex items-center justify-end gap-1.5">
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={Boolean(actionId)}
-              onClick={() => void handleUnblock(entry)}
-              aria-label={`Unblock ${entry.value}`}
-              className="rounded-[8px]"
-            >
-              {busy ? (
-                <LoaderCircle size={13} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Unlock size={13} strokeWidth={1.75} aria-hidden="true" />
-              )}
-              Unblock
-            </Button>
+            {entry.is_active && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={Boolean(actionId)}
+                onClick={() => void handleUnblock(entry)}
+                aria-label={`Unblock ${entry.value}`}
+                className="rounded-[8px]"
+              >
+                {busy ? (
+                  <LoaderCircle size={13} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <Unlock size={13} strokeWidth={1.75} aria-hidden="true" />
+                )}
+                Unblock
+              </Button>
+            )}
             <Button
               type="button"
               size="xs"
@@ -419,7 +432,7 @@ export function BlockedDevicesPage() {
         getRowId={(entry) => entry.id}
         loading={loading}
         loadingRows={5}
-        emptyTitle="No active blocks"
+        emptyTitle="No block records"
         emptyDescription="Devices, IPs, and users blocked from access will appear here."
         emptyIcon={<Ban size={20} strokeWidth={1.75} aria-hidden="true" />}
         search={{
@@ -439,6 +452,19 @@ export function BlockedDevicesPage() {
         }}
         toolbar={
           <>
+            <select
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(event) => {
+                setStatusFilter(event.target.value as "active" | "inactive" | "");
+                setPage(1);
+              }}
+              className={selectClass}
+            >
+              <option value="">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Unblocked</option>
+            </select>
             <select
               aria-label="Filter by block type"
               value={blockTypeFilter}

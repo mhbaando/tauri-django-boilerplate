@@ -337,51 +337,51 @@ export function DataTable<T>({
             <div className="flex flex-wrap items-center gap-1.5">
               <Button
                 type="button"
-                size="xs"
+                size="icon-sm"
                 variant="outline"
                 disabled={loading || currentPage <= 1}
                 onClick={() => pagination.onPageChange(1)}
                 aria-label="First page"
-                className="h-8 gap-1 rounded-[8px] px-2 text-xs"
+                title="First page"
+                className="rounded-[8px]"
               >
-                <ChevronsLeft size={13} strokeWidth={1.75} aria-hidden="true" />
-                First
+                <ChevronsLeft size={14} strokeWidth={1.75} aria-hidden="true" />
               </Button>
               <Button
                 type="button"
-                size="xs"
+                size="icon-sm"
                 variant="outline"
                 disabled={loading || currentPage <= 1}
                 onClick={() => pagination.onPageChange(Math.max(1, currentPage - 1))}
                 aria-label="Previous page"
-                className="h-8 gap-1 rounded-[8px] px-2 text-xs"
+                title="Previous page"
+                className="rounded-[8px]"
               >
-                <ChevronLeft size={13} strokeWidth={1.75} aria-hidden="true" />
-                Previous
+                <ChevronLeft size={14} strokeWidth={1.75} aria-hidden="true" />
               </Button>
               <Button
                 type="button"
-                size="xs"
+                size="icon-sm"
                 variant="outline"
                 disabled={loading || currentPage >= totalPages}
                 onClick={() => pagination.onPageChange(Math.min(totalPages, currentPage + 1))}
                 aria-label="Next page"
-                className="h-8 gap-1 rounded-[8px] px-2 text-xs"
+                title="Next page"
+                className="rounded-[8px]"
               >
-                Next
-                <ChevronRight size={13} strokeWidth={1.75} aria-hidden="true" />
+                <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
               </Button>
               <Button
                 type="button"
-                size="xs"
+                size="icon-sm"
                 variant="outline"
                 disabled={loading || currentPage >= totalPages}
                 onClick={() => pagination.onPageChange(totalPages)}
                 aria-label="Last page"
-                className="h-8 gap-1 rounded-[8px] px-2 text-xs"
+                title="Last page"
+                className="rounded-[8px]"
               >
-                Last
-                <ChevronsRight size={13} strokeWidth={1.75} aria-hidden="true" />
+                <ChevronsRight size={14} strokeWidth={1.75} aria-hidden="true" />
               </Button>
             </div>
           )}

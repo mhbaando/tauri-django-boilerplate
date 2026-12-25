@@ -27,6 +27,7 @@ export type BlocklistListInput = {
   block_type?: BlockType | "";
   value?: string;
   search?: string;
+  status?: "active" | "inactive";
 };
 
 export type BlocklistBlockInput = {

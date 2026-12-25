@@ -33,6 +33,36 @@ def list_active_blocks(
     return queryset
 
 
+def list_block_entries(
+    *,
+    block_type: str | None = None,
+    value: str | None = None,
+    search: str | None = None,
+    status: str | None = None,
+) -> QuerySet[BlockEntry]:
+    """Block records for management UI, including inactive/unblocked history."""
+    queryset = BlockEntry.objects.all()
+    now = timezone.now()
+    effective_active = Q(is_active=True) & (Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+    if block_type:
+        queryset = queryset.filter(block_type=block_type)
+    if value:
+        queryset = queryset.filter(value=value)
+    if search:
+        query = search.strip()
+        if query:
+            queryset = queryset.filter(
+                Q(value__icontains=query)
+                | Q(reason__icontains=query)
+                | Q(block_type__icontains=query)
+            )
+    if status == "active":
+        queryset = queryset.filter(effective_active)
+    elif status == "inactive":
+        queryset = queryset.exclude(effective_active)
+    return queryset.order_by("-created_at")
+
+
 def get_active_block(*, block_type: str, value: str) -> BlockEntry | None:
     now = timezone.now()
     return (

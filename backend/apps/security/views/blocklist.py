@@ -1,7 +1,7 @@
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 
-from apps.security.selectors.blocklist import list_active_blocks
+from apps.security.selectors.blocklist import list_block_entries
 from apps.security.serializers.blocklist import (
     BlockEntryCreateSerializer,
     BlockEntrySerializer,
@@ -21,10 +21,11 @@ class BlocklistViewSet(
     """Staff-only blocklist management: list, block entity, unblock entry."""
 
     def get_queryset(self):
-        return list_active_blocks(
+        return list_block_entries(
             block_type=self.request.query_params.get("block_type"),
             value=self.request.query_params.get("value"),
             search=self.request.query_params.get("search"),
+            status=self.request.query_params.get("status"),
         )
 
     def get_serializer_class(self):
