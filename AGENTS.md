@@ -185,6 +185,7 @@ uv run python manage.py check
 uv run uvicorn config.asgi:application --env-file .env --reload --host 127.0.0.1 --port 8000
 uv run python manage.py makemigrations
 uv run python manage.py migrate
+uv run python manage.py collectstatic --noinput
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
