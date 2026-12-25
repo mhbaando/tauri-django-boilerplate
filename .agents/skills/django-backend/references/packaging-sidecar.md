@@ -18,7 +18,8 @@ Rust passes:
 | `DJANGO_DEBUG` | `False` |
 | `DJANGO_CORS_ALLOWED_ORIGINS` | Comma-separated Tauri origins |
 | `DJANGO_AUTH_TOKEN` | Optional local sidecar token (JWT auth uses `DJANGO_SECRET_KEY`) |
-| `OTP_DELIVERY_CHANNEL` / `OTP_EXPIRY_MINUTES` / `OTP_MAX_ATTEMPTS` / `OTP_RESEND_COOLDOWN_SECONDS` | OTP policy + provider selection (`email` now; WhatsApp later) |
+| `OTP_DELIVERY_CHANNEL` / `OTP_EXPIRY_MINUTES` / `OTP_MAX_ATTEMPTS` | OTP provider (`email` now; WhatsApp later), TTL 5m, max 2 verification attempts |
+| `OTP_COOLDOWN_INITIAL_MINUTES` / `OTP_COOLDOWN_SECOND_MINUTES` / `OTP_COOLDOWN_FACTOR` / `OTP_COOLDOWN_MAX_MINUTES` | Exponential resend cooldown (1m, 5m, 15m, 45m, 135m, 300m cap) |
 | `DJANGO_EMAIL_BACKEND` / `DEFAULT_FROM_EMAIL` / `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` / `EMAIL_USE_TLS` | OTP email delivery (console in dev; SMTP in packaged builds) |
 
 The frozen binary must:

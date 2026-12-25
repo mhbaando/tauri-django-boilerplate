@@ -716,8 +716,11 @@ CORS_ALLOW_CREDENTIALS = False
 # OTP / email delivery
 OTP_DELIVERY_CHANNEL = os.environ.get("OTP_DELIVERY_CHANNEL", "email")
 OTP_EXPIRY_MINUTES = int(os.environ.get("OTP_EXPIRY_MINUTES", "5"))
-OTP_MAX_ATTEMPTS = int(os.environ.get("OTP_MAX_ATTEMPTS", "5"))
-OTP_RESEND_COOLDOWN_SECONDS = int(os.environ.get("OTP_RESEND_COOLDOWN_SECONDS", "60"))
+OTP_MAX_ATTEMPTS = int(os.environ.get("OTP_MAX_ATTEMPTS", "2"))
+OTP_COOLDOWN_INITIAL_MINUTES = int(os.environ.get("OTP_COOLDOWN_INITIAL_MINUTES", "1"))
+OTP_COOLDOWN_SECOND_MINUTES = int(os.environ.get("OTP_COOLDOWN_SECOND_MINUTES", "5"))
+OTP_COOLDOWN_FACTOR = int(os.environ.get("OTP_COOLDOWN_FACTOR", "3"))
+OTP_COOLDOWN_MAX_MINUTES = int(os.environ.get("OTP_COOLDOWN_MAX_MINUTES", "300"))
 EMAIL_BACKEND = os.environ.get("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "no-reply@localhost")
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
@@ -842,7 +845,7 @@ Confirm `build.devUrl` in `tauri.conf.json` matches the dev origin you allow. If
 - `DEFAULT_PARSER_CLASSES` includes JSON, multipart, form.
 - `SIMPLE_JWT`: access 15 min, refresh 7 days, refresh rotation + blacklist, `AUTH_HEADER_TYPES=("Bearer",)`; JWT signing uses `SECRET_KEY`.
 - `JWTAuthenticationMiddleware` in `MIDDLEWARE` (after `AuthenticationMiddleware`): for `/api/` paths except `/api/v1/auth/`, if `Authorization: Bearer <token>` is present it validates via `authenticate_access_token`; failures return **403** JSON envelope `{"error": true, "Message": "...", "data": []}` (expired/invalid token, missing/mismatched `X-Device-Id`, deleted device, inactive/deleted user). Missing token passes through; DRF's `IsAuthenticated` then returns 401 envelope. New API paths inherit middleware automatically.
-- OTP/email settings: `OTP_DELIVERY_CHANNEL=email` (provider function `apps/auth/services/otp.py::send_otp_code`; swap/add WhatsApp later), `OTP_EXPIRY_MINUTES=5`, `OTP_MAX_ATTEMPTS=5`, `OTP_RESEND_COOLDOWN_SECONDS=60`, `DJANGO_EMAIL_BACKEND` (console dev / SMTP env vars prod), `DEFAULT_FROM_EMAIL`.
+- OTP/email settings: `OTP_DELIVERY_CHANNEL=email` (provider function `apps/auth/services/otp.py::send_otp_code`; swap/add WhatsApp later), `OTP_EXPIRY_MINUTES=5`, `OTP_MAX_ATTEMPTS=2`, `OTP_COOLDOWN_INITIAL_MINUTES=1`, `OTP_COOLDOWN_SECOND_MINUTES=5`, `OTP_COOLDOWN_FACTOR=3`, `OTP_COOLDOWN_MAX_MINUTES=300` (1m, 5m, 15m, 45m, 135m, 300m cap), `DJANGO_EMAIL_BACKEND` (console dev / SMTP env vars prod), `DEFAULT_FROM_EMAIL`.
 
 ### Routing
 
@@ -885,7 +888,7 @@ urlpatterns = router.urls
 
 1. `POST /api/v1/auth/login/` body `{email, password, device_id, device_name?, platform?}`.
    - Valid credentials + already-trusted device for this user → `data: {otp_required: false, access, refresh, device}`.
-   - Valid credentials + new device → email 6-digit OTP; `data: {otp_required: true, otp_id, expires_in}` (5-min TTL, hashed, max 5 attempts, single-use, old pending OTP invalidated, 60s cooldown reuse).
+   - Valid credentials + new device → email 6-digit OTP; `data: {otp_required: true, otp_id, expires_in, resend_after}` (5-min TTL, hashed, max **2** attempts, single-use, old pending OTP invalidated). Resend cooldown is exponential: 1m → 5m → 15m → 45m → 135m → 300m cap (5h), configurable via `OTP_COOLDOWN_*`; during cooldown a still-valid pending challenge is reused without email; locked/expired challenge during cooldown returns 429 envelope.
    - Invalid password / unknown / deleted / inactive email → identical `401 {"error": true, "Message": "Invalid email or password.", "data": []}` (OWASP: prevent user enumeration; `authenticate()` performs dummy hash for missing users).
 2. `POST /api/v1/auth/otp/verify/` body `{otp_id, code}` → consumes OTP, creates/restores/trusts `Device` for the user, returns `data: {otp_required: false, access, refresh, device}`. Failed attempts persist even though a `ValidationError` is raised (raise outside `transaction.atomic`).
 3. Tokens carry `device_id = str(device.id)` in both refresh and access tokens. Access lifetime **15 minutes**, refresh lifetime **7 days**.
