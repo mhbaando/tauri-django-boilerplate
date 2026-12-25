@@ -44,17 +44,6 @@ RATE_LIMIT_ENABLED = env_bool("RATE_LIMIT_ENABLED", True)
 RATE_LIMIT_POLICIES = {
     "global_ip": os.environ.get("RATE_LIMIT_GLOBAL_IP", "300/min"),
     "global_device": os.environ.get("RATE_LIMIT_GLOBAL_DEVICE", "120/min"),
-    "auth_login": os.environ.get("RATE_LIMIT_AUTH_LOGIN", "12/min"),
-    "auth_otp_verify": os.environ.get("RATE_LIMIT_AUTH_OTP_VERIFY", "12/min"),
-    "auth_refresh": os.environ.get("RATE_LIMIT_AUTH_REFRESH", "20/min"),
-    "auth_password_reset_request": os.environ.get(
-        "RATE_LIMIT_AUTH_PASSWORD_RESET_REQUEST", "6/min"
-    ),
-    "auth_password_reset_confirm": os.environ.get(
-        "RATE_LIMIT_AUTH_PASSWORD_RESET_CONFIRM", "10/min"
-    ),
-    "auth_session_status": os.environ.get("RATE_LIMIT_AUTH_SESSION_STATUS", "30/min"),
-    "health": os.environ.get("RATE_LIMIT_HEALTH", "60/min"),
 }
 
 

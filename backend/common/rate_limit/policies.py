@@ -4,15 +4,8 @@ from dataclasses import dataclass
 from django.conf import settings
 
 DEFAULT_RATE_LIMITS = {
-    "global_ip": "120/min",
+    "global_ip": "300/min",
     "global_device": "120/min",
-    "auth_login": "12/min",
-    "auth_otp_verify": "12/min",
-    "auth_refresh": "20/min",
-    "auth_password_reset_request": "6/min",
-    "auth_password_reset_confirm": "10/min",
-    "auth_session_status": "30/min",
-    "health": "60/min",
 }
 
 _RATE_PATTERN = re.compile(r"^\s*(\d+)\s*/\s*(s|sec|m|min|h|hour|d|day)\s*$")
@@ -52,6 +45,6 @@ def get_policy(name: str) -> RateLimitPolicy:
     elif name in DEFAULT_RATE_LIMITS:
         rate = DEFAULT_RATE_LIMITS[name]
     else:
-        raise KeyError(f"Unknown rate limit scope: {name!r}")
+        raise KeyError(f"Unknown global rate limit policy: {name!r}")
     limit, window_seconds = parse_rate(rate)
     return RateLimitPolicy(name=name, limit=limit, window_seconds=window_seconds)

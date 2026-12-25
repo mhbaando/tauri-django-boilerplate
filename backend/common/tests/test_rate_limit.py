@@ -5,7 +5,7 @@ from django.test import RequestFactory, override_settings
 from apps.audit.models import AuditLog, ErrorLog
 from common.rate_limit.decorators import rate_limit
 from common.rate_limit.policies import RateLimitPolicy, parse_rate
-from common.rate_limit.scopes import scope_for_request
+from common.rate_limit.scopes import SCOPED_RATE_LIMITS, scope_for_request
 from common.rate_limit.services import check_rate_limit
 
 
@@ -79,10 +79,10 @@ def test_global_device_limit_tracks_device_header_order_independently(api_client
     RATE_LIMIT_POLICIES={
         "global_ip": "100/min",
         "global_device": "100/min",
-        "auth_login": "2/min",
     }
 )
-def test_endpoint_scoped_policy_protects_public_login(api_client):
+def test_endpoint_scoped_policy_protects_public_login(api_client, monkeypatch):
+    monkeypatch.setitem(SCOPED_RATE_LIMITS, "auth_login", "2/min")
     payload = {"email": "nobody@example.com", "password": "wrong", "device_id": "d1"}
     for _ in range(2):
         res = api_client.post("/api/v1/auth/login/", payload, format="json")

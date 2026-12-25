@@ -4,7 +4,11 @@ from django.conf import settings
 from django.http import JsonResponse
 
 from .policies import get_policy
-from .scopes import scope_for_request
+from .scopes import (
+    UnknownRateLimitScopeError,
+    get_scoped_policy,
+    scope_for_request,
+)
 from .services import RateLimitDecision, check_rate_limit
 
 logger = logging.getLogger(__name__)
@@ -57,8 +61,11 @@ class ApiRateLimitMiddleware:
 
         for name, identity in checks:
             try:
-                policy = get_policy(name)
-            except KeyError, ValueError:
+                if name in ("global_ip", "global_device"):
+                    policy = get_policy(name)
+                else:
+                    policy = get_scoped_policy(name)
+            except KeyError, ValueError, UnknownRateLimitScopeError:
                 logger.error("Ignoring invalid rate limit scope=%s path=%s", name, path)
                 continue
             decision = check_rate_limit(policy=policy, identity=identity)
