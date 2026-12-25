@@ -9,11 +9,13 @@ import {
   Laptop,
   LoaderCircle,
   Mail,
+  MoreHorizontal,
   Pencil,
   Phone,
   RefreshCw,
   RotateCcw,
   ScrollText,
+  Shield,
   ShieldCheck,
   Trash2,
   Unlock,
@@ -32,6 +34,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePageTitle } from "@/hooks/use-page-title";
@@ -597,70 +607,10 @@ export function UsersProfilePage({ userId }: { userId: string }) {
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              onClick={() => {
-                setOldPassword("");
-                setNewPassword("");
-                setConfirmPassword("");
-                setPasswordOpen(true);
-              }}
-              className="h-9 gap-1.5 rounded-[8px] text-xs"
-            >
-              <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
-              Change password
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => void handleResetPassword()}
-              disabled={Boolean(actionId)}
-              className="h-9 gap-1.5 rounded-[8px] text-xs"
-            >
-              {actionId === "reset" ? (
-                <LoaderCircle
-                  size={14}
-                  strokeWidth={1.75}
-                  className="animate-spin"
-                  aria-hidden="true"
-                />
-              ) : (
-                <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
-              )}
-              Reset password
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={user.is_active ? "destructive" : "outline"}
-              onClick={() => void handleToggleBlock()}
-              disabled={Boolean(actionId)}
-              className={cn(
-                "h-9 gap-1.5 rounded-[8px] text-xs",
-                !user.is_active && "text-primary hover:text-primary",
-              )}
-            >
-              {actionId === "block" ? (
-                <LoaderCircle
-                  size={14}
-                  strokeWidth={1.75}
-                  className="animate-spin"
-                  aria-hidden="true"
-                />
-              ) : user.is_active ? (
-                <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
-              ) : (
-                <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
-              )}
-              {user.is_active ? "Block user" : "Unblock user"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
               variant="destructive"
               onClick={() => void handleDelete()}
               disabled={Boolean(actionId)}
-              className="ml-auto h-9 gap-1.5 rounded-[8px] text-xs"
+              className="h-9 gap-1.5 rounded-[8px] text-xs"
             >
               {actionId === "delete" ? (
                 <LoaderCircle
@@ -674,6 +624,70 @@ export function UsersProfilePage({ userId }: { userId: string }) {
               )}
               Delete
             </Button>
+            <div className="ml-auto">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={Boolean(actionId)}
+                    aria-label="More user actions"
+                    className="h-9 gap-1.5 rounded-[8px] text-xs"
+                  >
+                    {actionId === "reset" || actionId === "block" ? (
+                      <LoaderCircle
+                        size={14}
+                        strokeWidth={1.75}
+                        className="animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <MoreHorizontal
+                        size={15}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    )}
+                    More
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52 rounded-xl">
+                  <DropdownMenuLabel className="flex items-center gap-1.5">
+                    <Shield size={12} strokeWidth={1.75} aria-hidden="true" />
+                    Security
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setOldPassword("");
+                      setNewPassword("");
+                      setConfirmPassword("");
+                      setPasswordOpen(true);
+                    }}
+                  >
+                    <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
+                    Change password
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void handleResetPassword()}>
+                    <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                    Reset password
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant={user.is_active ? "destructive" : "default"}
+                    onSelect={() => void handleToggleBlock()}
+                  >
+                    {user.is_active ? (
+                      <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                    {user.is_active ? "Block user" : "Unblock user"}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
         </div>
       </div>
