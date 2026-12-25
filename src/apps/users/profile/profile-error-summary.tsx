@@ -48,7 +48,7 @@ export function ProfileErrorSummary({
       try {
         const response = await fetchErrorLogs({
           page: 1,
-          page_size: 5,
+          page_size: 10,
           user_id: userId,
         });
         if (!active) return;

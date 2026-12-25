@@ -47,7 +47,7 @@ export function ProfileAuditSummary({
       try {
         const response = await fetchAuditLogs({
           page: 1,
-          page_size: 5,
+          page_size: 10,
           user_id: userId,
         });
         if (!active) return;
