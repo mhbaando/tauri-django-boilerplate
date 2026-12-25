@@ -1,6 +1,7 @@
 export type Theme = "light" | "dark" | "system";
 
 export const THEME_STORAGE_KEY = "boilerplate-theme";
+export const THEME_CHANGE_EVENT = "boilerplate-theme-change";
 
 export function getSystemTheme(): "light" | "dark" {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -27,4 +28,5 @@ export function getStoredTheme(): Theme {
 export function setStoredTheme(theme: Theme): void {
   window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   applyTheme(theme);
+  window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
 }

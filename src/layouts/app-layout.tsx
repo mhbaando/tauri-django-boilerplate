@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { clearPendingOtp, clearPendingPassword, clearSession } from "@/apps/auth/session";
+import { toastSuccess } from "@/lib/toast";
 
 type NavItem = {
   label: string;
@@ -65,6 +66,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     clearSession();
     clearPendingOtp();
     clearPendingPassword();
+    toastSuccess("Workspace locked", "Your local session was cleared.");
     void navigate({ to: "/login", replace: true });
   };
 

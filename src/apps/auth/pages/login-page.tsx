@@ -18,6 +18,7 @@ import {
 } from "../session";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { ApiError } from "@/lib/api-client";
+import { toastError, toastSuccess } from "@/lib/toast";
 
 type FieldErrors = {
   email?: string;
@@ -69,6 +70,7 @@ export function LoginPage() {
         saveSessionFromLogin(response, normalizedEmail);
         clearPendingOtp();
         clearPendingPassword();
+        toastSuccess("Signed in", "Welcome back.");
         void navigate({ to: "/", replace: true });
         return;
       }
@@ -89,13 +91,15 @@ export function LoginPage() {
         resendAvailableAt: now + Math.max(0, response.resend_after) * 1000,
       });
       setPendingPassword(password);
+      toastSuccess("Verification code sent", "Check your inbox for the 6-digit code.");
       void navigate({ to: "/verify-otp" });
     } catch (error) {
-      setFormError(
+      const message =
         error instanceof ApiError
           ? error.message
-          : "Could not sign in right now. Please try again.",
-      );
+          : "Could not sign in right now. Please try again.";
+      setFormError(message);
+      toastError("Sign in failed", message);
     } finally {
       setSubmitting(false);
     }

@@ -23,6 +23,7 @@ import {
 import type { PendingOtp } from "../types";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { ApiError } from "@/lib/api-client";
+import { toastError, toastSuccess } from "@/lib/toast";
 
 export function VerifyOtpPage() {
   usePageTitle("Verify your code");
@@ -64,13 +65,15 @@ export function VerifyOtpPage() {
       });
       clearPendingOtp();
       clearPendingPassword();
+      toastSuccess("Device verified", "Welcome back.");
       void navigate({ to: "/", replace: true });
     } catch (error) {
-      setFormError(
+      const message =
         error instanceof ApiError
           ? error.message
-          : "Could not verify the code. Please try again.",
-      );
+          : "Could not verify the code. Please try again.";
+      setFormError(message);
+      toastError("Verification failed", message);
     } finally {
       setVerifying(false);
     }
@@ -92,6 +95,7 @@ export function VerifyOtpPage() {
         saveSessionFromLogin(response, pending.email);
         clearPendingOtp();
         clearPendingPassword();
+        toastSuccess("Signed in", "Welcome back.");
         void navigate({ to: "/", replace: true });
         return;
       }
@@ -119,12 +123,14 @@ export function VerifyOtpPage() {
       setNeedsPassword(false);
       setResendPassword("");
       setNotice("A new 6-digit code has been sent. Check your inbox.");
+      toastSuccess("Code sent", "Check your inbox for the new 6-digit code.");
     } catch (error) {
-      setFormError(
+      const message =
         error instanceof ApiError
           ? error.message
-          : "Could not resend the code. Please try again.",
-      );
+          : "Could not resend the code. Please try again.";
+      setFormError(message);
+      toastError("Could not resend code", message);
     } finally {
       setResending(false);
     }

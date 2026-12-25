@@ -7,6 +7,7 @@ import { FormMessage } from "../components/form-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePageTitle } from "@/hooks/use-page-title";
+import { toastSuccess } from "@/lib/toast";
 
 function validateEmail(email: string): string | undefined {
   const trimmed = email.trim();
@@ -35,6 +36,7 @@ export function ForgotPasswordPage() {
     window.setTimeout(() => {
       setSubmitting(false);
       setSubmitted(true);
+      toastSuccess("Request received", "If an account exists, reset instructions are on their way.");
     }, 450);
   };
 
