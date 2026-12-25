@@ -12,6 +12,7 @@ SCOPED_RATE_LIMITS: dict[str, str] = {
     "auth_otp_verify": "12/min",
     "auth_refresh": "20/min",
     "auth_password_reset_request": "6/min",
+    "auth_password_reset_verify": "10/min",
     "auth_password_reset_confirm": "10/min",
     "auth_session_status": "30/min",
 }
