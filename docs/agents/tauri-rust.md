@@ -2,7 +2,7 @@
 
 Stack-specific guidance for coding agents working on the desktop shell. Repo-wide rules live in `AGENTS.md`; on-demand operational steps and code snippets live in `.agents/skills/tauri-rust/`.
 
-> **Status:** scaffolded with `bunx tauri init` (Tauri v2 / Rust) + `create-vite` React-TS. Frontend uses Tailwind CSS v4 + shadcn/ui + brand tokens from `deisgn_system/` with light/dark themes. Splashscreen flow implemented in `src-tauri/src/lib.rs` (`on_page_load` closes splash, shows/focuses main). No backend commands, sidecar lifecycle or API calls are implemented yet — capabilities stay minimal (`core:default`).
+> **Status:** scaffolded with `bunx tauri init` (Tauri v2 / Rust) + `create-vite` React-TS. Frontend uses Tailwind CSS v4 + shadcn/ui + brand tokens from `deisgn_system/` with light/dark themes. Splashscreen flow implemented in `src-tauri/src/lib.rs` (`on_page_load` closes splash, shows/focuses main). Frontend uses TanStack Router file-based routing (`src/routes/`, generated `src/routeTree.gen.ts`) with shared auth/app layouts, login/OTP screens wired to Django HTTP endpoints through `src/lib/api-client.ts`, and a Forgot password screen (UI-only until a reset endpoint exists). No Tauri commands, sidecar lifecycle or backend process spawning are implemented yet — capabilities stay minimal (`core:default`).
 
 ## Role in the Boilerplate
 

@@ -33,20 +33,30 @@ export function BrandMark({ className = "size-9", title = "Boilerplate" }: Brand
 
 export function BrandLockup({
   compact = false,
+  inverted = false,
   className = "",
 }: {
   compact?: boolean;
+  inverted?: boolean;
   className?: string;
 }) {
   return (
     <div className={`flex items-center gap-2.5 ${className}`}>
       <BrandMark className={compact ? "size-8" : "size-9"} />
       <div className="min-w-0 leading-none">
-        <div className="font-heading text-[17px] font-bold tracking-[-0.01em] text-foreground">
+        <div
+          className={`font-heading text-[17px] font-bold tracking-[-0.01em] ${
+            inverted ? "text-[#EEF1F3]" : "text-foreground"
+          }`}
+        >
           Boilerplate
         </div>
         {!compact && (
-          <div className="mt-1 font-mono text-[10px] tracking-[0.06em] text-muted-foreground">
+          <div
+            className={`mt-1 font-mono text-[10px] tracking-[0.06em] ${
+              inverted ? "text-[#A7B4C0]" : "text-muted-foreground"
+            }`}
+          >
             django + rust + tauri
           </div>
         )}

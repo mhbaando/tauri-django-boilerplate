@@ -5,7 +5,7 @@ description: Use when working on the Tauri v2 desktop shell or Rust code in this
 
 # Tauri v2 + Rust
 
-**Status:** scaffolded (`bunx tauri init`, Vite 8 + React 19 + TS 7 + Tailwind v4 + shadcn/ui, brand tokens + light/dark theme, splashscreen window shown while `main` is hidden; `on_page_load` reveals `main`/closes splash; **no backend API/commands yet**). Read `references/tauri-v2.md` for code patterns and `references/sidecar.md` before changing the Django process lifecycle, and `references/rust-conventions.md` for Rust style/error handling.
+**Status:** scaffolded (`bunx tauri init`, Vite 8 + React 19 + TS 7 + Tailwind v4 + shadcn/ui + TanStack Router file-based routes, brand tokens + light/dark theme, splashscreen window shown while `main` is hidden; `on_page_load` reveals `main`/closes splash). Auth UI (`/login`, `/verify-otp`, `/forgot-password`) calls Django HTTP endpoints from the webview; **no Tauri commands/sidecar yet**. Read `references/tauri-v2.md` for code patterns and `references/sidecar.md` before changing the Django process lifecycle, and `references/rust-conventions.md` for Rust style/error handling.
 
 ## Ground Rules
 
