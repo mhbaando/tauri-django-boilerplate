@@ -520,17 +520,45 @@ export function UsersPermissionsPage() {
             </Tabs>
           </div>
         ) : (
-          <div className="flex min-h-[440px] flex-col items-center justify-center gap-3 rounded-[12px] border border-dashed border-border bg-card p-8 text-center">
-            <span className="flex size-12 items-center justify-center rounded-[14px] border border-border bg-muted text-muted-foreground">
-              <ShieldCheck size={22} strokeWidth={1.75} aria-hidden="true" />
-            </span>
+          <div className="relative flex min-h-[480px] flex-col items-center justify-center gap-4 overflow-hidden rounded-[12px] border border-border bg-card p-8 text-center">
+            <div className="pointer-events-none absolute -top-20 -right-16 size-56 rounded-full bg-[#F2B632]/15 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -left-12 size-56 rounded-full bg-[#3FAE82]/15 blur-3xl" />
+            <div className="pointer-events-none absolute top-1/3 right-1/4 size-36 rounded-full bg-[#E0672F]/10 blur-3xl" />
+
+            <div className="relative">
+              <span className="flex size-16 items-center justify-center rounded-[20px] border border-primary/20 bg-primary/10 text-primary shadow-sm">
+                <ShieldCheck size={30} strokeWidth={1.5} aria-hidden="true" />
+              </span>
+              <span className="absolute -right-2 -bottom-2 flex size-7 items-center justify-center rounded-full border-2 border-card bg-background text-muted-foreground shadow-sm">
+                <Users size={13} strokeWidth={1.75} aria-hidden="true" />
+              </span>
+            </div>
+
             <div>
-              <h2 className="text-base font-semibold text-foreground">Select a group</h2>
-              <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                Choose a group on the left to view its members and permissions, or create a new
-                group to get started.
+              <p className="font-mono text-[10px] tracking-[0.14em] text-muted-foreground uppercase">
+                Group profile
+              </p>
+              <h2 className="mt-1 text-lg leading-tight font-semibold tracking-[-0.01em] text-foreground">
+                Select a group
+              </h2>
+              <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-muted-foreground">
+                {groups.length === 0
+                  ? "No groups exist yet. Create your first permission group to start assigning members and permissions."
+                  : "Choose a group from the list on the left to manage its members and permissions."}
               </p>
             </div>
+
+            <div className="flex flex-wrap justify-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] text-muted-foreground">
+                <Users size={12} strokeWidth={1.75} aria-hidden="true" />
+                Members
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] text-muted-foreground">
+                <ShieldCheck size={12} strokeWidth={1.75} aria-hidden="true" />
+                Permissions
+              </span>
+            </div>
+
             <Button
               type="button"
               size="sm"
