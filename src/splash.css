@@ -1,0 +1,142 @@
+@import "@fontsource/space-grotesk/700.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/jetbrains-mono/400.css";
+
+:root {
+  --splash-bg: #eef1f3;
+  --splash-ink: #17212b;
+  --splash-muted: #526170;
+  --splash-track: #d7dfe5;
+  --splash-accent: #f2b632;
+  --splash-green: #3fae82;
+}
+
+.dark {
+  --splash-bg: #10171f;
+  --splash-ink: #eef1f3;
+  --splash-muted: #a7b4c0;
+  --splash-track: #283644;
+  --splash-accent: #f2b632;
+  --splash-green: #3fae82;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: var(--splash-bg);
+  color: var(--splash-ink);
+  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.splash {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 32px;
+  isolation: isolate;
+}
+
+.splash__glow {
+  position: absolute;
+  z-index: -1;
+  width: 300px;
+  height: 300px;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--splash-green) 18%, transparent) 0%,
+    transparent 68%
+  );
+  filter: blur(8px);
+}
+
+.splash__mark {
+  width: 106px;
+  height: 106px;
+  filter: drop-shadow(0 12px 24px rgb(0 0 0 / 18%));
+}
+
+.splash__copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  text-align: center;
+}
+
+.splash__wordmark {
+  margin: 0;
+  font-family: "Space Grotesk", "IBM Plex Sans", sans-serif;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.splash__tagline {
+  margin: 0;
+  color: var(--splash-muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.splash__progress {
+  position: relative;
+  width: 176px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--splash-track);
+}
+
+.splash__progress-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--splash-green), var(--splash-accent));
+  animation: splash-progress 1.25s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.splash__caption {
+  margin: 0;
+  color: var(--splash-muted);
+  font-size: 12px;
+}
+
+@keyframes splash-progress {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(280%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash__progress-bar {
+    animation: none;
+    width: 100%;
+    opacity: 0.7;
+  }
+}

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Boilerplate</title>
+    <link rel="stylesheet" href="/src/splash.css" />
+    <script>
+      (function () {
+        var stored = localStorage.getItem("boilerplate-theme") || "system";
+        var dark =
+          stored === "dark" ||
+          (stored === "system" &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      })();
+    </script>
+  </head>
+  <body data-tauri-drag-region>
+    <main class="splash" aria-label="Boilerplate is starting">
+      <div class="splash__glow" aria-hidden="true"></div>
+      <svg
+        class="splash__mark"
+        viewBox="0 0 64 64"
+        role="img"
+        aria-label="Boilerplate"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <polygon
+          points="12,4 52,4 60,12 60,52 52,60 12,60 4,52 4,12"
+          fill="#17212B"
+          stroke="#526170"
+          stroke-opacity="0.45"
+          stroke-width="1"
+        />
+        <circle cx="14" cy="14" r="2.2" fill="#5A6876" />
+        <circle cx="50" cy="14" r="2.2" fill="#5A6876" />
+        <circle cx="14" cy="50" r="2.2" fill="#5A6876" />
+        <circle cx="50" cy="50" r="2.2" fill="#5A6876" />
+        <rect x="18" y="18" width="17" height="7" rx="0.5" fill="#F2B632" />
+        <rect x="22" y="25" width="17" height="7" rx="0.5" fill="#E0672F" />
+        <rect x="26" y="32" width="17" height="7" rx="0.5" fill="#3FAE82" />
+      </svg>
+
+      <div class="splash__copy">
+        <h1 class="splash__wordmark">Boilerplate</h1>
+        <p class="splash__tagline">django + rust + tauri</p>
+      </div>
+
+      <div class="splash__progress" role="progressbar" aria-label="Starting Boilerplate">
+        <span class="splash__progress-bar"></span>
+      </div>
+      <p class="splash__caption">Preparing your workspace</p>
+    </main>
+  </body>
+</html>
