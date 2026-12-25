@@ -13,6 +13,13 @@ import type { FormEvent } from "react";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { ApiError } from "@/lib/api-client";
@@ -319,16 +326,20 @@ export function BlockedDevicesPage() {
         </div>
       )}
 
-      {showBlockForm && (
-        <div className="rounded-[12px] border border-border bg-card p-4 text-card-foreground">
-          <div className="mb-3 flex items-center gap-2">
-            <Ban size={17} strokeWidth={1.75} aria-hidden="true" />
-            <h2 className="text-sm font-semibold">Block entry</h2>
-          </div>
-          <form
-            onSubmit={handleBlock}
-            className="grid gap-3 sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
-          >
+      <Dialog open={showBlockForm} onOpenChange={setShowBlockForm}>
+        <DialogContent className="rounded-2xl border-none p-5 ring-1 ring-border sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-semibold">
+              <Ban size={17} strokeWidth={1.75} aria-hidden="true" />
+              Block entry
+            </DialogTitle>
+            <DialogDescription>
+              Block a device, IP address, or user from accessing the workspace. Device/IP blocks
+              take effect immediately.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleBlock} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="block-type" className="text-xs font-medium text-foreground">
                 Type
@@ -345,6 +356,7 @@ export function BlockedDevicesPage() {
                 <option value="user">User</option>
               </select>
             </div>
+
             <div className="space-y-1.5">
               <label htmlFor="block-value" className="text-xs font-medium text-foreground">
                 Value
@@ -355,9 +367,12 @@ export function BlockedDevicesPage() {
                 onChange={(event) => setValue(event.target.value)}
                 placeholder={blockType === "ip" ? "192.168.1.42" : "UUID"}
                 disabled={submitting}
-                className="h-9 rounded-[8px] bg-background text-sm"
+                autoFocus
+                className="h-10 rounded-[8px] bg-background text-sm"
               />
+              <p className="text-[11px] text-muted-foreground">{blockTypeHints[blockType]}</p>
             </div>
+
             <div className="space-y-1.5">
               <label htmlFor="block-reason" className="text-xs font-medium text-foreground">
                 Reason
@@ -368,20 +383,11 @@ export function BlockedDevicesPage() {
                 onChange={(event) => setReason(event.target.value)}
                 placeholder="manual"
                 disabled={submitting}
-                className="h-9 rounded-[8px] bg-background text-sm"
+                className="h-10 rounded-[8px] bg-background text-sm"
               />
             </div>
-            <div className="flex items-center gap-2">
-              <Button
-                type="submit"
-                disabled={submitting}
-                className="h-9 rounded-[8px] text-xs font-semibold"
-              >
-                {submitting ? (
-                  <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-                ) : null}
-                Block
-              </Button>
+
+            <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
               <Button
                 type="button"
                 variant="outline"
@@ -391,11 +397,20 @@ export function BlockedDevicesPage() {
               >
                 Cancel
               </Button>
+              <Button
+                type="submit"
+                disabled={submitting}
+                className="h-9 rounded-[8px] text-xs font-semibold"
+              >
+                {submitting ? (
+                  <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+                ) : null}
+                Block entry
+              </Button>
             </div>
           </form>
-          <p className="mt-2 text-[11px] text-muted-foreground">{blockTypeHints[blockType]}</p>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
       <DataTable
         caption="Blocked devices and entries"
@@ -440,7 +455,7 @@ export function BlockedDevicesPage() {
               <Button
                 type="button"
                 size="sm"
-                onClick={() => setShowBlockForm((visible) => !visible)}
+                onClick={() => setShowBlockForm(true)}
                 className="h-9 rounded-[8px] gap-1.5"
               >
                 <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
