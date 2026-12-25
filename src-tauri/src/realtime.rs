@@ -101,6 +101,7 @@ fn websocket_url(base_url: &str) -> String {
 
 async fn run_realtime_loop(app: AppHandle, session: AuthSession) {
     let mut backoff = 2u64;
+    log::info!("realtime: websocket loop started");
 
     loop {
         emit_status(&app, "connecting", None);
@@ -108,10 +109,12 @@ async fn run_realtime_loop(app: AppHandle, session: AuthSession) {
         let tokens = match session.ensure_tokens().await {
             Ok(Some(tokens)) => tokens,
             Ok(None) => {
+                log::warn!("realtime: no stored tokens; stopping websocket loop");
                 emit_status(&app, "unauthenticated", None);
                 return;
             }
             Err(error) => {
+                log::warn!("realtime: token refresh failed: {}", error.message);
                 emit_status(&app, "disconnected", Some(error.message));
                 sleep(Duration::from_secs(backoff)).await;
                 backoff = (backoff * 2).min(MAX_BACKOFF_SECS);
@@ -120,13 +123,16 @@ async fn run_realtime_loop(app: AppHandle, session: AuthSession) {
         };
 
         let url = websocket_url(&session.client().config().base_url);
+        log::info!("realtime: connecting to {url} device={}", tokens.device_id);
         match connect_and_listen(&app, &url, &tokens.access, &tokens.device_id).await {
             RealtimeExit::Blocked => {
+                log::warn!("realtime: websocket blocked");
                 emit_status(&app, "blocked", None);
                 sleep(Duration::from_secs(MAX_BACKOFF_SECS)).await;
                 backoff = 2;
             }
             RealtimeExit::Disconnected(reason) => {
+                log::warn!("realtime: websocket disconnected: {reason}");
                 emit_status(&app, "disconnected", Some(reason));
                 sleep(Duration::from_secs(backoff)).await;
                 backoff = (backoff * 2).min(MAX_BACKOFF_SECS);
@@ -266,7 +272,7 @@ async fn connect_and_listen(
                         return RealtimeExit::Blocked;
                     }
                     Some("permissions.updated") => {
-                        let permissions = value
+                        let permissions: Vec<String> = value
                             .get("permissions")
                             .and_then(Value::as_array)
                             .map(|items| {
@@ -277,6 +283,11 @@ async fn connect_and_listen(
                                     .collect()
                             })
                             .unwrap_or_default();
+                        log::info!(
+                            "realtime: permissions updated version={:?} count={}",
+                            value.get("version").cloned().unwrap_or(Value::Null),
+                            permissions.len()
+                        );
                         let payload = PermissionsUpdatedPayload {
                             version: value.get("version").cloned().unwrap_or(Value::Null),
                             permissions,
