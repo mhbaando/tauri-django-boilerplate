@@ -173,10 +173,14 @@ export function UserMenu() {
           </span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64 rounded-xl">
+      <DropdownMenuContent
+        align="end"
+        sideOffset={8}
+        className="w-72 rounded-2xl p-2 shadow-[0_18px_50px_-20px_rgba(16,23,31,0.35)] ring-1 ring-border/70"
+      >
         <DropdownMenuLabel className="p-0 font-normal">
-          <div className="flex items-center gap-2.5 px-1.5 py-1">
-            <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted font-mono text-xs text-muted-foreground">
+          <div className="flex items-center gap-3 rounded-xl border border-border/55 bg-muted/35 p-3">
+            <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted font-mono text-xs text-muted-foreground">
               {currentUser?.photo ? (
                 <img
                   src={currentUser.photo}
@@ -187,19 +191,23 @@ export function UserMenu() {
                 initials
               )}
             </span>
-            <div className="min-w-0">
-              <div className="truncate text-xs font-semibold text-foreground">
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold text-foreground">
                 {currentUser?.full_name || displayName}
               </div>
-              <div className="truncate text-[11px] text-muted-foreground" title={email}>
+              <div
+                className="mt-0.5 truncate text-xs text-muted-foreground"
+                title={email}
+              >
                 {email || "—"}
               </div>
             </div>
           </div>
         </DropdownMenuLabel>
-        <DropdownMenuSeparator />
+        <DropdownMenuSeparator className="my-2" />
         {currentUser && canViewProfile && (
           <DropdownMenuItem
+            className="h-10 gap-2.5 rounded-[10px] px-3 text-[13px]"
             onSelect={() =>
               void navigate({
                 to: "/users/$userId",
@@ -207,45 +215,55 @@ export function UserMenu() {
               })
             }
           >
-            <UserRound size={14} strokeWidth={1.75} aria-hidden="true" />
+            <UserRound size={15} strokeWidth={1.75} aria-hidden="true" />
             My profile
           </DropdownMenuItem>
         )}
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger className="h-10 gap-2.5 rounded-[10px] px-3 text-[13px]">
             {theme === "dark" ? (
-              <Moon size={14} strokeWidth={1.75} aria-hidden="true" />
+              <Moon size={15} strokeWidth={1.75} aria-hidden="true" />
             ) : (
-              <Sun size={14} strokeWidth={1.75} aria-hidden="true" />
+              <Sun size={15} strokeWidth={1.75} aria-hidden="true" />
             )}
             Appearance
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-40 rounded-xl">
+          <DropdownMenuSubContent className="w-44 rounded-xl p-1.5">
             <DropdownMenuRadioGroup
               value={theme}
               onValueChange={(value) => changeTheme(value as Theme)}
             >
-              <DropdownMenuRadioItem value="light">
+              <DropdownMenuRadioItem
+                value="light"
+                className="h-9 gap-2 rounded-[8px] pr-8 pl-3 text-xs"
+              >
                 <Sun size={14} strokeWidth={1.75} aria-hidden="true" />
                 Light
               </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="dark">
+              <DropdownMenuRadioItem
+                value="dark"
+                className="h-9 gap-2 rounded-[8px] pr-8 pl-3 text-xs"
+              >
                 <Moon size={14} strokeWidth={1.75} aria-hidden="true" />
                 Dark
               </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="system">
+              <DropdownMenuRadioItem
+                value="system"
+                className="h-9 gap-2 rounded-[8px] pr-8 pl-3 text-xs"
+              >
                 <Monitor size={14} strokeWidth={1.75} aria-hidden="true" />
                 System
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        <DropdownMenuSeparator />
+        <DropdownMenuSeparator className="my-2" />
         <DropdownMenuItem
+          className="h-10 gap-2.5 rounded-[10px] px-3 text-[13px]"
           onSelect={() => void signOut()}
           disabled={locking}
         >
-          <LogOut size={14} strokeWidth={1.75} aria-hidden="true" />
+          <LogOut size={15} strokeWidth={1.75} aria-hidden="true" />
           Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
