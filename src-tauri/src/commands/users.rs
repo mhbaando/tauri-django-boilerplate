@@ -1,8 +1,10 @@
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
-use crate::api::ApiError;
+use crate::api::{ApiError, UploadFile};
 use crate::auth::AuthSession;
 use crate::commands::blocklist::{BlockEntryDto, PaginatedBlockEntries};
 
@@ -99,6 +101,12 @@ pub struct UserUpdateInput {
     pub last_name: Option<String>,
     #[serde(default)]
     pub phone: Option<String>,
+    #[serde(default)]
+    pub photo_base64: Option<String>,
+    #[serde(default)]
+    pub photo_name: Option<String>,
+    #[serde(default)]
+    pub photo_type: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -208,15 +216,59 @@ pub async fn user_update(
     input: UserUpdateInput,
 ) -> Result<UserDto, ApiError> {
     let id = validate_id(&input.id)?;
+    let path = format!("/api/v1/users/{id}/");
+    let photo_base64 = input
+        .photo_base64
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+
+    if let Some(encoded) = photo_base64 {
+        let bytes = STANDARD
+            .decode(encoded)
+            .map_err(|_| ApiError::decode("Invalid photo data."))?;
+        if bytes.is_empty() {
+            return Err(ApiError::decode("Photo file is empty."));
+        }
+        let file_name = input
+            .photo_name
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "avatar.png".to_string());
+        let mut file = UploadFile::new("photo", file_name, bytes);
+        if let Some(content_type) = input.photo_type.filter(|value| !value.trim().is_empty()) {
+            file = file.with_content_type(content_type);
+        }
+
+        let mut fields: Vec<(String, String)> = Vec::new();
+        if let Some(value) = input.email {
+            fields.push(("email".to_string(), value.trim().to_string()));
+        }
+        if let Some(value) = input.first_name {
+            fields.push(("first_name".to_string(), value.trim().to_string()));
+        }
+        if let Some(value) = input.last_name {
+            fields.push(("last_name".to_string(), value.trim().to_string()));
+        }
+        if let Some(value) = input.phone {
+            fields.push(("phone".to_string(), value.trim().to_string()));
+        }
+        let borrow_fields: Vec<(&str, &str)> = fields
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+
+        return session
+            .patch_multipart(&path, &borrow_fields, vec![file])
+            .await;
+    }
+
     let payload = UserUpdatePayload {
         email: input.email.map(|value| value.trim().to_string()),
         first_name: input.first_name.map(|value| value.trim().to_string()),
         last_name: input.last_name.map(|value| value.trim().to_string()),
         phone: input.phone.map(|value| value.trim().to_string()),
     };
-    session
-        .patch(&format!("/api/v1/users/{id}/"), &payload)
-        .await
+    session.patch(&path, &payload).await
 }
 
 #[tauri::command]

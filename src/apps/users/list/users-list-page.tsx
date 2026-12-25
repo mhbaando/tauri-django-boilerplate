@@ -3,14 +3,16 @@ import {
   Eye,
   LoaderCircle,
   Pencil,
+  Phone,
   Plus,
   RefreshCw,
   Trash2,
   Unlock,
+  User,
   UserPlus,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 
 import { useConfirm } from "@/components/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
@@ -58,6 +60,20 @@ function userInitials(user: Pick<UserRecord, "first_name" | "last_name" | "email
   return user.email.slice(0, 2).toUpperCase();
 }
 
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read image."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function dataUrlToBase64(dataUrl: string): string {
+  const comma = dataUrl.indexOf(",");
+  return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+}
+
 function DetailRow({ label, value }: { label: string; value: string | null | undefined }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border/60 py-2 last:border-0">
@@ -91,6 +107,8 @@ export function UsersListPage() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -134,6 +152,8 @@ export function UsersListPage() {
     setFirstName("");
     setLastName("");
     setPhone("");
+    setPhotoFile(null);
+    setPhotoPreview(null);
     setEditingUser(null);
   };
 
@@ -149,7 +169,30 @@ export function UsersListPage() {
     setFirstName(user.first_name ?? "");
     setLastName(user.last_name ?? "");
     setPhone(user.phone ?? "");
+    setPhotoFile(null);
+    setPhotoPreview(user.photo ?? null);
     setFormOpen(true);
+  };
+
+  const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toastError("Invalid photo", "Choose a PNG, JPEG or WebP image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toastError("Photo too large", "Choose an image smaller than 5 MB.");
+      return;
+    }
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setPhotoFile(file);
+      setPhotoPreview(dataUrl);
+    } catch {
+      toastError("Could not read photo", "Please try another image.");
+    }
   };
 
   const openProfile = async (user: UserRecord) => {
@@ -182,12 +225,20 @@ export function UsersListPage() {
     setSubmitting(true);
     try {
       if (editingUser) {
+        const photoPayload = photoFile
+          ? {
+              photo_base64: dataUrlToBase64(photoPreview ?? (await readFileAsDataUrl(photoFile))),
+              photo_name: photoFile.name,
+              photo_type: photoFile.type,
+            }
+          : {};
         await updateUser({
           id: editingUser.id,
           email: trimmedEmail,
           first_name: firstName.trim(),
           last_name: lastName.trim(),
           phone: phone.trim(),
+          ...photoPayload,
         });
         toastSuccess("User updated", "Profile details have been saved.");
       } else {
@@ -296,24 +347,33 @@ export function UsersListPage() {
       cell: (user) => (
         <div className="min-w-0 space-y-0.5 whitespace-normal">
           <div className="flex items-center gap-2">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-muted font-mono text-[10px] text-muted-foreground">
-              {userInitials(user)}
+            <span className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted font-mono text-[10px] text-muted-foreground">
+              {user.photo ? (
+                <img src={user.photo} alt="" className="size-full object-cover" />
+              ) : (
+                userInitials(user)
+              )}
             </span>
             <span className="truncate text-xs font-medium text-foreground" title={user.email}>
               {user.email}
             </span>
           </div>
-          <div
-            className="truncate text-[11px] text-muted-foreground"
-            title={user.full_name || undefined}
-          >
-            {user.full_name || "—"}
-          </div>
-          <div
-            className="truncate font-mono text-[10px] text-muted-foreground"
-            title={user.phone || undefined}
-          >
-            {user.phone || "—"}
+          <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <User size={11} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span className="truncate" title={user.full_name || undefined}>
+                {user.full_name || "—"}
+              </span>
+            </span>
+            <span aria-hidden="true" className="text-muted-foreground/40">
+              |
+            </span>
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <Phone size={11} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span className="truncate font-mono text-[10px]" title={user.phone || undefined}>
+                {user.phone || "—"}
+              </span>
+            </span>
           </div>
         </div>
       ),
@@ -550,6 +610,53 @@ export function UsersListPage() {
                   disabled={submitting}
                   className="h-10 rounded-[8px] bg-background text-sm"
                 />
+              </div>
+            )}
+
+            {editingUser && (
+              <div className="space-y-2">
+                <label htmlFor="user-photo" className="text-xs font-medium text-foreground">
+                  Photo
+                </label>
+                <div className="flex items-center gap-3">
+                  <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted font-mono text-xs text-muted-foreground">
+                    {photoPreview ? (
+                      <img src={photoPreview} alt="Photo preview" className="size-full object-cover" />
+                    ) : (
+                      userInitials(editingUser)
+                    )}
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={submitting}
+                        onClick={() => document.getElementById("user-photo")?.click()}
+                        className="h-8 rounded-[8px] text-xs"
+                      >
+                        Choose photo
+                      </Button>
+                      {photoFile && (
+                        <span className="max-w-[180px] truncate text-[11px] text-muted-foreground" title={photoFile.name}>
+                          {photoFile.name}
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      id="user-photo"
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(event) => void handlePhotoChange(event)}
+                      disabled={submitting}
+                      className="hidden"
+                    />
+                    <p className="text-[10px] text-muted-foreground">
+                      PNG, JPEG or WebP · max 5 MB
+                    </p>
+                  </div>
+                </div>
               </div>
             )}
 

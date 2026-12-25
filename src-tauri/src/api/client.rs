@@ -164,6 +164,17 @@ impl ApiClient {
         self.send_multipart(Method::PUT, path, fields, files).await
     }
 
+    /// PATCH multipart form data. Text fields + one or more files.
+    pub async fn patch_multipart<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        fields: &[(&str, &str)],
+        files: Vec<UploadFile>,
+    ) -> Result<T, ApiError> {
+        self.send_multipart(Method::PATCH, path, fields, files)
+            .await
+    }
+
     async fn send_multipart<T: DeserializeOwned>(
         &self,
         method: Method,

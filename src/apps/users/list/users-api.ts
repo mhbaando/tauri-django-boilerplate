@@ -41,6 +41,9 @@ export type UserUpdateInput = {
   first_name?: string;
   last_name?: string;
   phone?: string;
+  photo_base64?: string;
+  photo_name?: string;
+  photo_type?: string;
 };
 
 export async function fetchUsers(input: UsersListInput = {}) {

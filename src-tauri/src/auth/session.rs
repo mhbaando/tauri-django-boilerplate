@@ -443,6 +443,35 @@ impl AuthSession {
         })
         .await
     }
+
+    pub async fn patch_multipart<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        fields: &[(&str, &str)],
+        files: Vec<UploadFile>,
+    ) -> Result<T, ApiError> {
+        let fields: Vec<(String, String)> = fields
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect();
+        let path = path.to_string();
+
+        self.private_request(move |client| {
+            let path = path.clone();
+            let fields = fields.clone();
+            let files = files.clone();
+            async move {
+                let borrow_fields: Vec<(&str, &str)> = fields
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.as_str()))
+                    .collect();
+                client
+                    .patch_multipart::<T>(&path, &borrow_fields, files)
+                    .await
+            }
+        })
+        .await
+    }
 }
 
 fn is_network_error(error: &ApiError) -> bool {
