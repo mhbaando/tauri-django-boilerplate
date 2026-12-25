@@ -3,7 +3,6 @@ import {
   Ban,
   Bug,
   ChevronDown,
-  ChevronRight,
   Home,
   List,
   PanelLeftClose,
@@ -383,29 +382,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               <Home size={11} strokeWidth={1.75} aria-hidden="true" />
               Workspace
             </span>
-            <ChevronRight
-              size={13}
-              strokeWidth={1.75}
-              className="shrink-0 text-muted-foreground/45"
-              aria-hidden="true"
-            />
-            <span className="truncate text-sm font-medium tracking-[-0.005em] text-foreground">
-              {pathname === "/"
-                ? "Home"
-                : pathname.startsWith("/users/permissions")
-                  ? "Users / Permissions"
-                  : pathname.startsWith("/users/list")
-                    ? "Users / List"
-                    : pathname.startsWith("/users/")
-                      ? "Users / Profile"
-                      : pathname === "/management/blocked-devices"
-                      ? "Management / Blocked Devices"
-                      : pathname === "/management/audit-logs"
-                        ? "Management / Audit Logs"
-                        : pathname === "/management/error-logs"
-                          ? "Management / Error Logs"
-                          : "Home"}
-            </span>
+
           </nav>
           <UserMenu />
         </header>
