@@ -4,31 +4,20 @@ import {
   ChevronDown,
   Home,
   List,
-  LockKeyhole,
   Search,
   Settings,
   ShieldCheck,
   ScrollText,
   Users,
 } from "lucide-react";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { logout } from "@/apps/auth/api";
-import {
-  clearPendingOtp,
-  clearPendingPassword,
-  clearPendingPasswordResetEmail,
-  clearSession,
-} from "@/apps/auth/session";
 import { useRealtime } from "@/apps/realtime";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { UserMenu } from "@/components/layout/user-menu";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api-client";
-import { toastError, toastSuccess } from "@/lib/toast";
 
 type NavLinkProps = {
   to: string;
@@ -63,7 +52,6 @@ function NavLink({ to, label, icon, active, nested = false }: NavLinkProps) {
 }
 
 export function AppLayout({ children }: { children: ReactNode }) {
-  const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { status: realtimeStatus } = useRealtime();
   const [usersOpen, setUsersOpen] = useState(true);
@@ -71,26 +59,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
   const isActive = (to: string) =>
     to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
-
-  const lockWorkspace = async () => {
-    try {
-      await logout();
-    } catch (error) {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : "Could not clear the stored session. Please try again.";
-      toastError("Lock failed", message);
-      return;
-    }
-
-    clearSession();
-    clearPendingOtp();
-    clearPendingPassword();
-    clearPendingPasswordResetEmail();
-    toastSuccess("Workspace locked", "Your local session was cleared.");
-    void navigate({ to: "/login", replace: true });
-  };
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-background text-foreground">
@@ -268,22 +236,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                           : "Home"}
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="hidden font-mono text-[10px] sm:inline-flex">
-              Tauri v2
-            </Badge>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => void lockWorkspace()}
-              aria-label="Lock workspace"
-              title="Lock workspace"
-            >
-              <LockKeyhole size={17} strokeWidth={1.75} />
-            </Button>
-            <ThemeToggle />
-          </div>
+          <UserMenu />
         </header>
 
         <main className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
