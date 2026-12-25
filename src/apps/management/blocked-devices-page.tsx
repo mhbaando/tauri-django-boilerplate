@@ -1,10 +1,266 @@
-import { Ban } from "lucide-react";
+import {
+  Ban,
+  LoaderCircle,
+  Plus,
+  RefreshCw,
+  ShieldOff,
+  Trash2,
+  Unlock,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { usePageTitle } from "@/hooks/use-page-title";
+import { ApiError } from "@/lib/api-client";
+import { toastError, toastSuccess } from "@/lib/toast";
+
+import {
+  blockEntry,
+  deleteBlockEntry,
+  fetchBlocklist,
+  unblockEntry,
+  type BlockEntry,
+  type BlockType,
+} from "./blocklist-api";
+
+const PAGE_SIZE = 10;
+
+const blockTypeLabels: Record<string, string> = {
+  device: "Device",
+  ip: "IP address",
+  user: "User",
+};
+
+const blockTypeHints: Record<BlockType, string> = {
+  device: "Device UUID from the device record",
+  ip: "IPv4 or IPv6 address, e.g. 192.168.1.42",
+  user: "User UUID",
+};
+
+function formatDate(value: string | null): string {
+  if (!value) return "Permanent";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+const selectClass =
+  "h-9 rounded-[8px] border border-input bg-background px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function BlockedDevicesPage() {
   usePageTitle("Blocked Devices");
+
+  const [entries, setEntries] = useState<BlockEntry[]>([]);
+  const [count, setCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [blockTypeFilter, setBlockTypeFilter] = useState<BlockType | "">("");
+  const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const [showBlockForm, setShowBlockForm] = useState(false);
+  const [blockType, setBlockType] = useState<BlockType>("device");
+  const [value, setValue] = useState("");
+  const [reason, setReason] = useState("manual");
+  const [submitting, setSubmitting] = useState(false);
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<BlockEntry | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const response = await fetchBlocklist({
+          page,
+          page_size: PAGE_SIZE,
+          block_type: blockTypeFilter || undefined,
+        });
+        if (!active) return;
+        setEntries(response.results);
+        setCount(response.count);
+      } catch (error) {
+        if (!active) return;
+        toastError(
+          "Could not load blocklist",
+          error instanceof ApiError ? error.message : "Please try again.",
+        );
+        setEntries([]);
+        setCount(0);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [page, blockTypeFilter, refreshKey]);
+
+  const reload = () => setRefreshKey((current) => current + 1);
+
+  const handleBlock = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting) return;
+    const trimmedValue = value.trim();
+    if (!trimmedValue) {
+      toastError("Value required", "Enter a device ID, IP address, or user ID.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await blockEntry({
+        block_type: blockType,
+        value: trimmedValue,
+        reason: reason.trim() || "manual",
+      });
+      toastSuccess("Block created", `${blockTypeLabels[blockType] ?? blockType} blocked.`);
+      setValue("");
+      setReason("manual");
+      setShowBlockForm(false);
+      if (page !== 1) {
+        setPage(1);
+      } else {
+        reload();
+      }
+    } catch (error) {
+      toastError(
+        "Could not create block",
+        error instanceof ApiError ? error.message : "Please try again.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleUnblock = async (entry: BlockEntry) => {
+    if (actionId) return;
+    setActionId(entry.id);
+    try {
+      await unblockEntry(entry.id);
+      toastSuccess("Entry unblocked", "Access has been restored for this entry.");
+      if (entries.length === 1 && page > 1) {
+        setPage((current) => current - 1);
+      } else {
+        reload();
+      }
+    } catch (error) {
+      toastError(
+        "Could not unblock entry",
+        error instanceof ApiError ? error.message : "Please try again.",
+      );
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!pendingDelete || actionId) return;
+    const entry = pendingDelete;
+    setActionId(entry.id);
+    try {
+      await deleteBlockEntry(entry.id);
+      toastSuccess("Block record deleted", "The entry was removed from the active blocklist.");
+      setPendingDelete(null);
+      if (entries.length === 1 && page > 1) {
+        setPage((current) => current - 1);
+      } else {
+        reload();
+      }
+    } catch (error) {
+      toastError(
+        "Could not delete block record",
+        error instanceof ApiError ? error.message : "Please try again.",
+      );
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const columns: DataTableColumn<BlockEntry>[] = [
+    {
+      id: "block_type",
+      header: "Type",
+      cell: (entry) => (
+        <Badge variant="outline" className="font-mono text-[10px] uppercase">
+          {blockTypeLabels[entry.block_type] ?? entry.block_type}
+        </Badge>
+      ),
+    },
+    {
+      id: "value",
+      header: "Value",
+      cell: (entry) => (
+        <span className="font-mono text-xs text-foreground">{entry.value}</span>
+      ),
+    },
+    {
+      id: "reason",
+      header: "Reason",
+      cell: (entry) => entry.reason || "—",
+    },
+    {
+      id: "expires_at",
+      header: "Expires",
+      cell: (entry) => (
+        <span className="text-xs text-muted-foreground">{formatDate(entry.expires_at)}</span>
+      ),
+    },
+    {
+      id: "created_at",
+      header: "Created",
+      cell: (entry) => (
+        <span className="text-xs text-muted-foreground">{formatDate(entry.created_at)}</span>
+      ),
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      headerClassName: "text-right",
+      className: "text-right",
+      cell: (entry) => {
+        const busy = actionId === entry.id;
+        return (
+          <div className="flex items-center justify-end gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={Boolean(actionId)}
+              onClick={() => void handleUnblock(entry)}
+              aria-label={`Unblock ${entry.value}`}
+              className="rounded-[8px]"
+            >
+              {busy ? (
+                <LoaderCircle size={13} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Unlock size={13} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              Unblock
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="destructive"
+              disabled={Boolean(actionId)}
+              onClick={() => setPendingDelete(entry)}
+              aria-label={`Delete ${entry.value}`}
+              className="rounded-[8px]"
+            >
+              <Trash2 size={13} strokeWidth={1.75} aria-hidden="true" />
+              Delete
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
+
+  const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
 
   return (
     <div className="space-y-4">
@@ -20,23 +276,209 @@ export function BlockedDevicesPage() {
         </p>
       </div>
 
-      <Card className="rounded-[8px]">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base font-semibold">
-            <Ban size={17} strokeWidth={1.75} aria-hidden="true" />
-            Blocklist
-          </CardTitle>
-          <CardDescription>Review and manage active access blocks.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="rounded-lg border border-dashed border-border bg-background/50 px-4 py-10 text-center">
-            <p className="text-sm font-medium text-foreground">Blocklist management</p>
-            <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-              The blocklist management route is ready for the security blocklist API.
+      {pendingDelete && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <ShieldOff
+              size={17}
+              strokeWidth={1.75}
+              className="mt-0.5 shrink-0 text-destructive"
+              aria-hidden="true"
+            />
+            <p className="text-foreground">
+              Delete the block record for{" "}
+              <span className="font-mono text-xs break-all">{pendingDelete.value}</span>? This
+              removes it from the blocklist; audit logs remain.
             </p>
           </div>
-        </CardContent>
-      </Card>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setPendingDelete(null)}
+              disabled={actionId === pendingDelete.id}
+              className="h-8 rounded-[8px]"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              onClick={() => void handleDeleteConfirm()}
+              disabled={actionId === pendingDelete.id}
+              className="h-8 rounded-[8px]"
+            >
+              {actionId === pendingDelete.id ? (
+                <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+              ) : null}
+              Confirm delete
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {showBlockForm && (
+        <div className="rounded-[12px] border border-border bg-card p-4 text-card-foreground">
+          <div className="mb-3 flex items-center gap-2">
+            <Ban size={17} strokeWidth={1.75} aria-hidden="true" />
+            <h2 className="text-sm font-semibold">Block entry</h2>
+          </div>
+          <form
+            onSubmit={handleBlock}
+            className="grid gap-3 sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+          >
+            <div className="space-y-1.5">
+              <label htmlFor="block-type" className="text-xs font-medium text-foreground">
+                Type
+              </label>
+              <select
+                id="block-type"
+                value={blockType}
+                onChange={(event) => setBlockType(event.target.value as BlockType)}
+                disabled={submitting}
+                className={`${selectClass} w-full`}
+              >
+                <option value="device">Device</option>
+                <option value="ip">IP address</option>
+                <option value="user">User</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="block-value" className="text-xs font-medium text-foreground">
+                Value
+              </label>
+              <Input
+                id="block-value"
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+                placeholder={blockType === "ip" ? "192.168.1.42" : "UUID"}
+                disabled={submitting}
+                className="h-9 rounded-[8px] bg-background text-sm"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="block-reason" className="text-xs font-medium text-foreground">
+                Reason
+              </label>
+              <Input
+                id="block-reason"
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder="manual"
+                disabled={submitting}
+                className="h-9 rounded-[8px] bg-background text-sm"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="submit"
+                disabled={submitting}
+                className="h-9 rounded-[8px] text-xs font-semibold"
+              >
+                {submitting ? (
+                  <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+                ) : null}
+                Block
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowBlockForm(false)}
+                disabled={submitting}
+                className="h-9 rounded-[8px] text-xs"
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+          <p className="mt-2 text-[11px] text-muted-foreground">{blockTypeHints[blockType]}</p>
+        </div>
+      )}
+
+      <DataTable
+        caption="Blocked devices and entries"
+        columns={columns}
+        rows={entries}
+        getRowId={(entry) => entry.id}
+        loading={loading}
+        loadingRows={5}
+        emptyTitle="No active blocks"
+        emptyDescription="Devices, IPs, and users blocked from access will appear here."
+        emptyIcon={<Ban size={20} strokeWidth={1.75} aria-hidden="true" />}
+        toolbar={
+          <>
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Filter by block type"
+                value={blockTypeFilter}
+                onChange={(event) => {
+                  setBlockTypeFilter(event.target.value as BlockType | "");
+                  setPage(1);
+                }}
+                className={selectClass}
+              >
+                <option value="">All types</option>
+                <option value="device">Devices</option>
+                <option value="ip">IP addresses</option>
+                <option value="user">Users</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={reload}
+                disabled={loading}
+                className="h-9 rounded-[8px] gap-1.5"
+              >
+                <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
+                Refresh
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setShowBlockForm((visible) => !visible)}
+                className="h-9 rounded-[8px] gap-1.5"
+              >
+                <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                Block entry
+              </Button>
+            </div>
+          </>
+        }
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {count} active block{count === 1 ? "" : "s"} · Page {page} of {totalPages}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                className="h-8 rounded-[8px] text-xs"
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={page >= totalPages || loading}
+                onClick={() => setPage((current) => current + 1)}
+                className="h-8 rounded-[8px] text-xs"
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        }
+      />
     </div>
   );
 }

@@ -355,6 +355,17 @@ impl AuthSession {
             .await
     }
 
+    pub async fn get_with_query<T: DeserializeOwned, Q: Serialize + Sync>(
+        &self,
+        path: &str,
+        query: &Q,
+    ) -> Result<T, ApiError> {
+        self.private_request(
+            |client| async move { client.get_with_query::<T, Q>(path, query).await },
+        )
+        .await
+    }
+
     pub async fn post<T: DeserializeOwned, B: Serialize + Sync>(
         &self,
         path: &str,

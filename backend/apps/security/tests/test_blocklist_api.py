@@ -2,6 +2,7 @@ import pytest
 from django.contrib.auth.models import Permission
 from rest_framework.test import APIClient
 
+from apps.security.models import BlockEntry
 from apps.users.models import User
 
 PASSWORD = "Str0ng-Passw0rd!42"
@@ -73,9 +74,12 @@ def test_staff_can_list_block_and_unblock_device(api_client, user, mailoutbox):
     assert blocked.json() == {"error": True, "Message": "Access denied.", "data": []}
     assert len(mailoutbox) == 0
 
-    unblocked = staff_client.delete(f"/api/v1/security/blocklist/{entry['id']}/")
+    unblocked = staff_client.post(f"/api/v1/security/blocklist/{entry['id']}/unblock/")
     assert unblocked.status_code == 200
-    assert unblocked.json() == {"error": False, "Message": "Success", "data": []}
+    assert unblocked.json()["data"]["is_active"] is False
+    preserved = BlockEntry.all_objects.get(pk=entry["id"])
+    assert preserved.is_active is False
+    assert preserved.is_deleted is False
 
     allowed = _login(
         api_client,
@@ -106,3 +110,41 @@ def test_staff_invalid_block_entry_returns_400(api_client):
     assert res.status_code == 400
     assert res.json()["error"] is True
     assert res.json()["data"] == []
+
+
+@pytest.mark.django_db
+def test_staff_delete_block_entry_removes_from_active_and_soft_deletes(
+    api_client, user, mailoutbox
+):
+    staff = User.objects.create_user(
+        email="staff-delete@example.com",
+        password=PASSWORD,
+        is_staff=True,
+    )
+    staff.user_permissions.set(Permission.objects.all())
+    staff_client = APIClient()
+    staff_client.force_authenticate(staff)
+
+    created = staff_client.post(
+        "/api/v1/security/blocklist/",
+        {
+            "block_type": "device",
+            "value": "delete-me-device",
+            "reason": "test delete",
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    entry_id = created.json()["data"]["id"]
+
+    deleted = staff_client.delete(f"/api/v1/security/blocklist/{entry_id}/")
+    assert deleted.status_code == 200
+    assert deleted.json() == {"error": False, "Message": "Success", "data": []}
+
+    record = BlockEntry.all_objects.get(pk=entry_id)
+    assert record.is_active is False
+    assert record.is_deleted is True
+    assert BlockEntry.objects.filter(pk=entry_id).count() == 0
+
+    allowed = _login(api_client, email=user.email, password=PASSWORD, device_id="delete-me-device")
+    assert allowed.status_code == 200

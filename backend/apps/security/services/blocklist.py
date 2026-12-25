@@ -384,3 +384,22 @@ def unblock_entry(*, entry: BlockEntry, actor=None) -> BlockEntry:
             },
         )
     return entry
+
+
+@transaction.atomic
+def delete_entry(*, entry: BlockEntry, actor=None) -> None:
+    """Unblock if active, then remove the block record while preserving audit logs."""
+    was_active = entry.is_active
+    if was_active:
+        unblock_entry(entry=entry, actor=actor)
+    invalidate_block_cache(block_type=entry.block_type, value=entry.value)
+    entry.delete()
+    record_audit(
+        action="security.block_deleted",
+        actor=actor,
+        target_type=entry.block_type,
+        target_id=entry.value,
+        outcome="success",
+        status_code=200,
+        metadata={"entry_id": str(entry.id), "was_active": was_active},
+    )

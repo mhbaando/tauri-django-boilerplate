@@ -1,11 +1,12 @@
 from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
 
 from apps.security.selectors.blocklist import list_active_blocks
 from apps.security.serializers.blocklist import (
     BlockEntryCreateSerializer,
     BlockEntrySerializer,
 )
-from apps.security.services.blocklist import block_entity, unblock_entry
+from apps.security.services.blocklist import block_entity, delete_entry, unblock_entry
 from common.pagination import PaginatedListMixin
 from common.responses import success_response
 
@@ -43,7 +44,16 @@ class BlocklistViewSet(
             status=status.HTTP_201_CREATED,
         )
 
+    @action(detail=True, methods=["post"], url_path="unblock")
+    def unblock(self, request, pk=None, *args, **kwargs):
+        entry = self.get_object()
+        entry = unblock_entry(entry=entry, actor=request.user)
+        return success_response(
+            BlockEntrySerializer(entry).data,
+            status=status.HTTP_200_OK,
+        )
+
     def destroy(self, request, *args, **kwargs):
         entry = self.get_object()
-        unblock_entry(entry=entry, actor=request.user)
+        delete_entry(entry=entry, actor=request.user)
         return success_response([], status=status.HTTP_200_OK)
