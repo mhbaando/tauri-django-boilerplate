@@ -1,6 +1,5 @@
 import { PERMISSIONS } from "@/lib/permissions";
 import {
-  ChevronDown,
   LogOut,
   Monitor,
   Moon,
@@ -157,10 +156,11 @@ export function UserMenu() {
         <Button
           type="button"
           variant="ghost"
-          className="h-10 gap-2 rounded-full border border-border/65 bg-card/70 py-1 pr-3 pl-1.5 shadow-sm backdrop-blur-sm transition-colors hover:bg-muted/70"
+          className="size-9 rounded-full border-0 bg-transparent p-0 shadow-none hover:bg-transparent focus-visible:ring-2 focus-visible:ring-ring/60 aria-expanded:bg-transparent"
           aria-label="Open account menu"
+          title="Account menu"
         >
-          <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted font-mono text-[10px] text-muted-foreground">
+          <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted font-mono text-[10px] text-muted-foreground">
             {currentUser?.photo ? (
               <img
                 src={currentUser.photo}
@@ -171,15 +171,6 @@ export function UserMenu() {
               initials
             )}
           </span>
-          <span className="hidden max-w-[150px] truncate text-xs font-medium text-foreground sm:inline">
-            {displayName}
-          </span>
-          <ChevronDown
-            size={14}
-            strokeWidth={1.75}
-            className="text-muted-foreground"
-            aria-hidden="true"
-          />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64 rounded-xl">
