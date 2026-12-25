@@ -44,7 +44,7 @@ function LayerStack() {
 
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-screen bg-background text-foreground lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+    <div className="grid h-full min-h-0 overflow-y-auto bg-background text-foreground lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
       <aside className="relative hidden overflow-hidden border-r border-border bg-card p-10 text-card-foreground lg:flex lg:flex-col lg:justify-between xl:p-14">
         <div
           aria-hidden="true"
@@ -102,7 +102,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className="flex min-h-screen min-w-0 flex-col">
+      <div className="flex min-h-full min-w-0 flex-col">
         <header className="flex items-center justify-between gap-4 px-5 py-5 sm:px-8 sm:py-6 lg:justify-end">
           <div className="lg:hidden">
             <BrandLockup />

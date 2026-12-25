@@ -69,7 +69,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="flex h-screen min-h-0 overflow-hidden bg-background text-foreground">
+    <div className="flex h-full min-h-0 overflow-hidden bg-background text-foreground">
       <aside className="flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
         <div className="flex h-16 items-center px-4">
           <BrandLockup />
