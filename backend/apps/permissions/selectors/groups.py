@@ -26,3 +26,15 @@ def list_permissions(
     if search:
         queryset = queryset.filter(Q(codename__icontains=search) | Q(name__icontains=search))
     return queryset
+
+
+def list_group_members(*, group, search: str | None = None) -> QuerySet:
+    queryset = group.user_set.all().order_by("email")
+    if search and (query := search.strip()):
+        queryset = queryset.filter(
+            Q(email__icontains=query)
+            | Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+            | Q(phone__icontains=query)
+        )
+    return queryset

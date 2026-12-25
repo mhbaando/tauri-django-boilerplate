@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.permissions.permissions import HasDjangoPermission
-from apps.permissions.selectors.groups import list_groups, list_permissions
+from apps.permissions.selectors.groups import list_group_members, list_groups, list_permissions
 from apps.permissions.serializers.groups import (
     GroupPermissionsUpdateSerializer,
     GroupSerializer,
@@ -25,6 +25,7 @@ from apps.permissions.services.groups import (
     update_group,
 )
 from apps.users.models import User
+from apps.users.serializers import UserSerializer
 from common.exceptions import ValidationError
 from common.pagination import PaginatedListMixin
 from common.responses import success_response
@@ -68,7 +69,9 @@ class GroupViewSet(PaginatedListMixin, viewsets.ModelViewSet):
     serializer_class = GroupSerializer
 
     def get_queryset(self):
-        return list_groups(search=self.request.query_params.get("search"))
+        if self.action == "list":
+            return list_groups(search=self.request.query_params.get("search"))
+        return list_groups()
 
     def get_permissions(self):
         if self.action in {"set_permissions", "add_user", "remove_user"}:
@@ -110,6 +113,18 @@ class GroupViewSet(PaginatedListMixin, viewsets.ModelViewSet):
         group = self.get_object()
         delete_group(group=group, actor=request.user)
         return success_response([], status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=["get"], url_path="members")
+    def members(self, request, pk=None, *args, **kwargs):
+        group = self.get_object()
+        queryset = list_group_members(
+            group=group,
+            search=request.query_params.get("search"),
+        )
+        paginator = self.pagination_class()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        serializer = UserSerializer(page, many=True, context=self.get_serializer_context())
+        return paginator.get_paginated_response(serializer.data)
 
     @action(detail=True, methods=["put"], url_path="permissions")
     def set_permissions(self, request, pk=None, *args, **kwargs):

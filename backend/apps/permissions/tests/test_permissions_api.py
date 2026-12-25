@@ -216,3 +216,32 @@ def test_permission_catalog_requires_view_permission_and_filters():
     assert data[0]["codename"] == "view_user"
     assert data[0]["app_label"] == "users"
     assert data[0]["model"] == "user"
+
+
+@pytest.mark.django_db
+def test_group_members_endpoint_lists_and_searches_members():
+    viewer = _plain_user("members-viewer@example.com")
+    _grant(viewer, "auth.view_group")
+    client = _api_client_for(viewer)
+
+    alice = User.objects.create_user(
+        email="alice@example.com", password=PASSWORD, first_name="Alice", last_name="Admin"
+    )
+    bob = User.objects.create_user(
+        email="bob@example.com", password=PASSWORD, first_name="Bob", last_name="Builder"
+    )
+    group = Group.objects.create(name="Members Group")
+    group.user_set.add(alice, bob)
+
+    res = client.get(f"/api/v1/permissions/groups/{group.id}/members/")
+    assert res.status_code == 200, res.data
+    data = res.json()["data"]
+    assert data["count"] == 2
+    assert [row["email"] for row in data["results"]] == [
+        "alice@example.com",
+        "bob@example.com",
+    ]
+
+    searched = client.get(f"/api/v1/permissions/groups/{group.id}/members/?search=Bob")
+    assert searched.status_code == 200
+    assert [row["email"] for row in searched.json()["data"]["results"]] == ["bob@example.com"]
