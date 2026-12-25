@@ -6,6 +6,7 @@ urlpatterns = [
     path("auth/", include("apps.auth.urls")),
     path("users/", include("apps.users.urls")),
     path("security/", include("apps.security.urls")),
+    path("audit/", include("apps.audit.urls")),
     # Add future app routes under v1 here:
     # path("", include("apps.items.urls")),
 ]

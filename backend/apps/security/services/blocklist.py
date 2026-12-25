@@ -7,6 +7,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
+from apps.audit.services.audit import record_audit
 from apps.security.models import BlockEntry
 from apps.security.selectors.blocklist import (
     get_active_block,
@@ -134,6 +135,27 @@ def _create_block_entry(
         updated_by=actor,
     )
     invalidate_block_cache(block_type=block_type, value=normalized)
+    record_audit(
+        action="security.block",
+        actor=actor,
+        target_type=block_type,
+        target_id=normalized,
+        outcome="success",
+        status_code=201,
+        changes={
+            "after": {
+                "block_type": block_type,
+                "value": normalized,
+                "is_active": True,
+                "expires_at": expires_at.isoformat() if expires_at else None,
+            }
+        },
+        metadata={
+            "reason": reason or "manual",
+            "batch_id": str(batch_id) if batch_id else None,
+            "user_id": str(user.id) if user else None,
+        },
+    )
     return entry
 
 
@@ -260,6 +282,16 @@ def block_user_account(
     user.is_active = False
     user.updated_by = actor
     user.save(update_fields=["is_active", "updated_by", "updated_at"])
+    record_audit(
+        action="security.user_deactivated",
+        actor=actor,
+        target_type="user",
+        target_id=str(user.id),
+        outcome="success",
+        status_code=200,
+        changes={"is_active": {"before": True, "after": False}},
+        metadata={"reason": reason, "batch_id": str(batch_id), "email": user.email},
+    )
     return entries
 
 
@@ -320,10 +352,33 @@ def unblock_entry(*, entry: BlockEntry, actor=None) -> BlockEntry:
             user.is_active = True
             user.updated_by = actor
             user.save(update_fields=["is_active", "updated_by", "updated_at"])
+            record_audit(
+                action="security.user_reactivated",
+                actor=actor,
+                target_type="user",
+                target_id=str(user.id),
+                outcome="success",
+                status_code=200,
+                changes={"is_active": {"before": False, "after": True}},
+                metadata={"batch_id": str(entry.batch_id) if entry.batch_id else None},
+            )
     for item in targets:
         if item.is_active:
             item.is_active = False
             item.updated_by = actor
             item.save(update_fields=["is_active", "updated_by", "updated_at"])
         invalidate_block_cache(block_type=item.block_type, value=item.value)
+        record_audit(
+            action="security.unblock",
+            actor=actor,
+            target_type=item.block_type,
+            target_id=item.value,
+            outcome="success",
+            status_code=200,
+            changes={"is_active": {"before": True, "after": False}},
+            metadata={
+                "entry_id": str(item.id),
+                "batch_id": str(item.batch_id) if item.batch_id else None,
+            },
+        )
     return entry

@@ -14,6 +14,7 @@ venv/
 .mypy_cache/
 staticfiles/
 media/
+logs/
 db.sqlite3
 
 # Node / frontend

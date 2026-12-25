@@ -1,6 +1,7 @@
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
+from apps.audit.context import update_request_context
 from apps.auth.services.tokens import authenticate_access_token
 from common.exceptions import AccessDeniedError, AuthenticationError
 
@@ -23,4 +24,5 @@ class DeviceBoundJWTAuthentication(JWTAuthentication):
         except (AccessDeniedError, AuthenticationError) as exc:
             raise AuthenticationFailed(str(exc)) from exc
         request.device = device
+        update_request_context(user=user, device_id=device.device_id)
         return user, token

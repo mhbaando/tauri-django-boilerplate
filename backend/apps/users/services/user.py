@@ -1,9 +1,22 @@
 from django.db import transaction
 
+from apps.audit.services.audit import record_audit
 from apps.users.models import User
 from apps.users.selectors.user import user_exists_by_email
 from apps.users.validators.user import validate_name, validate_password_strength, validate_phone
 from common.exceptions import ConflictError, ValidationError
+
+
+def _user_snapshot(user: User) -> dict:
+    return {
+        "email": user.email,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "phone": user.phone,
+        "photo": user.photo.name if user.photo else "",
+        "is_active": user.is_active,
+        "is_staff": user.is_staff,
+    }
 
 
 @transaction.atomic
@@ -26,7 +39,7 @@ def create_user(
     first_name = validate_name(first_name, field="First name")
     last_name = validate_name(last_name, field="Last name")
     phone = validate_phone(phone)
-    return User.objects.create_user(
+    user = User.objects.create_user(
         email=normalized_email,
         password=password,
         first_name=first_name,
@@ -35,10 +48,22 @@ def create_user(
         created_by=actor,
         updated_by=actor,
     )
+    record_audit(
+        action="user.created",
+        actor=actor,
+        target_type="user",
+        target_id=str(user.id),
+        outcome="success",
+        status_code=201,
+        changes={"after": _user_snapshot(user)},
+        metadata={"email": user.email},
+    )
+    return user
 
 
 @transaction.atomic
 def update_user(*, user: User, actor: User | None = None, **data) -> User:
+    before = _user_snapshot(user)
     update_fields: list[str] = []
 
     if "email" in data:
@@ -76,12 +101,36 @@ def update_user(*, user: User, actor: User | None = None, **data) -> User:
         user.full_clean()
         update_fields.append("updated_at")
         user.save(update_fields=update_fields)
+        record_audit(
+            action="user.updated",
+            actor=actor,
+            target_type="user",
+            target_id=str(user.id),
+            outcome="success",
+            status_code=200,
+            changes={"before": before, "after": _user_snapshot(user)},
+            metadata={
+                "email": user.email,
+                "fields": sorted(set(update_fields) - {"updated_at", "updated_by"}),
+            },
+        )
     return user
 
 
 @transaction.atomic
 def delete_user(*, user: User, actor: User | None = None) -> None:
+    before = _user_snapshot(user)
     if actor is not None:
         user.updated_by = actor
         user.save(update_fields=["updated_by", "updated_at"])
     user.delete()
+    record_audit(
+        action="user.deleted",
+        actor=actor,
+        target_type="user",
+        target_id=str(user.id),
+        outcome="success",
+        status_code=200,
+        changes={"before": before, "after": {"is_deleted": True}},
+        metadata={"email": user.email},
+    )

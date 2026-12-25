@@ -6,6 +6,7 @@ from django.contrib.auth import authenticate
 from django.db import transaction
 from django.utils import timezone
 
+from apps.audit.services.audit import record_audit
 from apps.auth.models import Device
 from apps.auth.selectors.device import get_user_device
 from apps.auth.selectors.otp import get_latest_otp
@@ -65,12 +66,29 @@ def login_with_password(
 
     # Defense in depth: middleware blocks these for HTTP requests too.
     if is_ip_blocked(ip_address) or is_device_blocked(device_id):
+        record_audit(
+            action="auth.login.denied",
+            actor_email=normalized_email,
+            outcome="denied",
+            status_code=403,
+            metadata={"reason": "blocked_machine", "device_id": device_id},
+        )
         raise AccessDeniedError("Access denied.")
 
     user_record = User.objects.filter(email=normalized_email).first()
     if user_record is not None and (
         not user_record.is_active or is_user_blocked(str(user_record.id))
     ):
+        record_audit(
+            action="auth.login.denied",
+            actor=user_record,
+            actor_email=normalized_email,
+            target_type="user",
+            target_id=str(user_record.id),
+            outcome="denied",
+            status_code=403,
+            metadata={"reason": "user_inactive_or_blocked", "device_id": device_id},
+        )
         raise AccessDeniedError("Access denied.")
 
     user = authenticate(email=normalized_email, password=password)
@@ -81,7 +99,22 @@ def login_with_password(
                 ip_address=ip_address,
                 device_id=device_id,
             )
-            if failures >= settings.UNKNOWN_USER_MAX_ATTEMPTS:
+            blocked = failures >= settings.UNKNOWN_USER_MAX_ATTEMPTS
+            record_audit(
+                action="auth.login.failed",
+                actor_email=normalized_email,
+                outcome="denied" if blocked else "failure",
+                status_code=403 if blocked else 401,
+                target_type="user" if user_record else "",
+                target_id=str(user_record.id) if user_record else "",
+                metadata={
+                    "reason": "unknown_user",
+                    "attempts": failures,
+                    "blocked": blocked,
+                    "device_id": device_id,
+                },
+            )
+            if blocked:
                 block_machine(
                     ip_address=ip_address,
                     device_id=device_id,
@@ -96,7 +129,23 @@ def login_with_password(
                 ip_address=ip_address,
                 device_id=device_id,
             )
-            if failures >= settings.WRONG_PASSWORD_MAX_ATTEMPTS:
+            blocked = failures >= settings.WRONG_PASSWORD_MAX_ATTEMPTS
+            record_audit(
+                action="auth.login.failed",
+                actor=user_record,
+                actor_email=normalized_email,
+                target_type="user",
+                target_id=str(user_record.id),
+                outcome="denied" if blocked else "failure",
+                status_code=403 if blocked else 401,
+                metadata={
+                    "reason": "wrong_password",
+                    "attempts": failures,
+                    "blocked": blocked,
+                    "device_id": device_id,
+                },
+            )
+            if blocked:
                 block_user_account(
                     user=user_record,
                     device_id=device_id,
@@ -121,6 +170,15 @@ def login_with_password(
             update_fields.append("last_ip")
         device.save(update_fields=update_fields)
         tokens = issue_tokens_for_device(user=user, device=device)
+        record_audit(
+            action="auth.login.success",
+            actor=user,
+            target_type="device",
+            target_id=str(device.id),
+            outcome="success",
+            status_code=200,
+            metadata={"otp_required": False, "device_id": device_id},
+        )
         return LoginResult(otp_required=False, tokens=tokens, device=device)
 
     latest = get_latest_otp(user=user, device_id=device_id)
@@ -132,6 +190,20 @@ def login_with_password(
             still_usable = latest.consumed_at is None and not latest.is_expired
             if still_usable:
                 # Resend during cooldown: reuse the active challenge, no new email.
+                record_audit(
+                    action="auth.login.otp_challenge",
+                    actor=user,
+                    target_type="otp_challenge",
+                    target_id=str(latest.id),
+                    outcome="success",
+                    status_code=200,
+                    metadata={
+                        "otp_required": True,
+                        "reused": True,
+                        "device_id": device_id,
+                        "resend_after": remaining,
+                    },
+                )
                 return LoginResult(
                     otp_required=True,
                     otp_id=str(latest.id),
@@ -150,6 +222,20 @@ def login_with_password(
             cooldown_level=next_level,
         )
     send_otp_code(user=user, code=code)
+    record_audit(
+        action="auth.login.otp_challenge",
+        actor=user,
+        target_type="otp_challenge",
+        target_id=str(challenge.id),
+        outcome="success",
+        status_code=200,
+        metadata={
+            "otp_required": True,
+            "reused": False,
+            "device_id": device_id,
+            "cooldown_level": challenge.cooldown_level,
+        },
+    )
     return LoginResult(
         otp_required=True,
         otp_id=str(challenge.id),
@@ -167,4 +253,13 @@ def verify_otp_and_issue_tokens(
     """Step 2: verify OTP, trust the device, then issue device-bound JWTs."""
     user, device = verify_otp_challenge(otp_id=otp_id, code=code, ip_address=ip_address)
     tokens = issue_tokens_for_device(user=user, device=device)
+    record_audit(
+        action="auth.otp.verified",
+        actor=user,
+        target_type="device",
+        target_id=str(device.id),
+        outcome="success",
+        status_code=200,
+        metadata={"device_id": device.device_id},
+    )
     return tokens, device
