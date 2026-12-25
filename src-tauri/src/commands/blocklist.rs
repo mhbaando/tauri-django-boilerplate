@@ -36,6 +36,8 @@ pub struct BlocklistListInput {
     pub block_type: Option<String>,
     #[serde(default)]
     pub value: Option<String>,
+    #[serde(default)]
+    pub search: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -48,6 +50,8 @@ struct BlocklistListQuery {
     block_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    search: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -112,6 +116,10 @@ pub async fn blocklist_list(
             .filter(|value| !value.is_empty()),
         value: input
             .value
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty()),
+        search: input
+            .search
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty()),
     };

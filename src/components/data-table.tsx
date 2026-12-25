@@ -1,6 +1,17 @@
-import { Inbox } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Inbox,
+  Search,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -11,19 +22,41 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { DataTableProps } from "./data-table-types";
+import type { DataTableColumn, DataTableProps } from "./data-table-types";
 import { cn } from "@/lib/utils";
 
-export type { DataTableColumn, DataTableProps } from "./data-table-types";
+export type {
+  DataTableColumn,
+  DataTablePagination,
+  DataTableProps,
+  DataTableSearchConfig,
+} from "./data-table-types";
+
+function searchTextForField<T>(
+  row: T,
+  field: string,
+  columns: DataTableColumn<T>[],
+): string {
+  const column = columns.find((item) => item.id === field);
+  if (column?.searchValue) return column.searchValue(row);
+
+  if (row && typeof row === "object" && field in (row as Record<string, unknown>)) {
+    const value = (row as Record<string, unknown>)[field];
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      return String(value);
+    }
+  }
+  return "";
+}
 
 /**
  * Shared shadcn table wrapper used by every list screen.
  *
- * Usage:
- *   const columns: DataTableColumn<User>[] = [
- *     { id: "email", header: "Email", cell: (user) => user.email },
- *   ];
- *   <DataTable columns={columns} rows={users} getRowId={(user) => user.id} />
+ * Features:
+ * - configurable search across column/row fields (local or controlled server-side)
+ * - first checkbox selection column by default (`selectable={false}` to opt out)
+ * - loading skeletons, empty state, optional toolbar/footer
+ * - four-button pagination: First / Previous / Next / Last
  */
 export function DataTable<T>({
   columns,
@@ -38,10 +71,90 @@ export function DataTable<T>({
   className,
   toolbar,
   footer,
+  search,
+  pagination,
+  selectable = true,
+  selectedRowIds,
+  onSelectionChange,
   rowClassName,
   onRowClick,
 }: DataTableProps<T>) {
-  const columnCount = Math.max(columns.length, 1);
+  const [internalSearch, setInternalSearch] = useState("");
+  const [internalSelectedIds, setInternalSelectedIds] = useState<string[]>([]);
+
+  const searchQuery = search?.value ?? internalSearch;
+  const isServerSearch = Boolean(search?.onValueChange);
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const searchFields = search?.fields?.length
+    ? search.fields
+    : columns.map((column) => column.id);
+
+  const displayRows =
+    search && !isServerSearch && normalizedQuery
+      ? rows.filter((row) =>
+          searchFields.some((field) =>
+            searchTextForField(row, field, columns).toLowerCase().includes(normalizedQuery),
+          ),
+        )
+      : rows;
+
+  const rowKey = (row: T, index: number) =>
+    getRowId ? getRowId(row, index) : String(index);
+
+  const selectedIds = selectedRowIds ?? internalSelectedIds;
+  const updateSelection = (next: string[]) => {
+    if (selectedRowIds === undefined) setInternalSelectedIds(next);
+    onSelectionChange?.(next);
+  };
+
+  const pageRowIds = displayRows.map((row, index) => rowKey(row, index));
+  const allPageSelected =
+    pageRowIds.length > 0 && pageRowIds.every((id) => selectedIds.includes(id));
+  const somePageSelected =
+    !allPageSelected && pageRowIds.some((id) => selectedIds.includes(id));
+
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (selectAllRef.current) selectAllRef.current.indeterminate = somePageSelected;
+  }, [somePageSelected]);
+
+  const toggleAll = () => {
+    if (loading || pageRowIds.length === 0) return;
+    const next = allPageSelected
+      ? selectedIds.filter((id) => !pageRowIds.includes(id))
+      : Array.from(new Set([...selectedIds, ...pageRowIds]));
+    updateSelection(next);
+  };
+
+  const toggleRow = (id: string) => {
+    const next = selectedIds.includes(id)
+      ? selectedIds.filter((selectedId) => selectedId !== id)
+      : [...selectedIds, id];
+    updateSelection(next);
+  };
+
+  const handleSearchChange = (next: string) => {
+    if (search?.onValueChange) {
+      search.onValueChange(next);
+    } else if (!search?.value) {
+      setInternalSearch(next);
+    }
+  };
+
+  const clearSearch = () => {
+    if (search?.onValueChange) {
+      search.onValueChange("");
+    } else {
+      setInternalSearch("");
+    }
+  };
+
+  const columnCount = Math.max(columns.length + (selectable ? 1 : 0), 1);
+  const totalPages = pagination
+    ? Math.max(1, Math.ceil(pagination.totalItems / Math.max(1, pagination.pageSize)))
+    : 1;
+  const currentPage = pagination ? pagination.page : 1;
+  const hasQuery = normalizedQuery.length > 0;
 
   const handleRowKeyDown = (
     event: KeyboardEvent<HTMLTableRowElement>,
@@ -55,6 +168,35 @@ export function DataTable<T>({
     }
   };
 
+  const searchInput = search ? (
+    <div className="relative w-full sm:max-w-[260px]">
+      <Search
+        size={15}
+        strokeWidth={1.75}
+        className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <Input
+        type="search"
+        value={searchQuery}
+        onChange={(event) => handleSearchChange(event.target.value)}
+        placeholder={search.placeholder ?? "Search…"}
+        aria-label={search.placeholder ?? "Search table"}
+        className="h-9 rounded-[8px] bg-background pr-8 pl-8 text-sm"
+      />
+      {searchQuery && (
+        <button
+          type="button"
+          onClick={clearSearch}
+          aria-label="Clear search"
+          className="absolute top-1/2 right-2 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          <X size={13} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  ) : null;
+
   return (
     <div
       className={cn(
@@ -62,9 +204,12 @@ export function DataTable<T>({
         className,
       )}
     >
-      {toolbar && (
+      {(search || toolbar) && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-          {toolbar}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            {searchInput}
+            {toolbar}
+          </div>
         </div>
       )}
 
@@ -72,6 +217,19 @@ export function DataTable<T>({
         {caption && <TableCaption className="sr-only">{caption}</TableCaption>}
         <TableHeader>
           <TableRow className="bg-muted/40 hover:bg-muted/40">
+            {selectable && (
+              <TableHead className="w-10 px-3">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  checked={allPageSelected}
+                  onChange={toggleAll}
+                  disabled={loading || pageRowIds.length === 0}
+                  aria-label="Select all rows"
+                  className="size-4 cursor-pointer accent-primary align-middle disabled:cursor-not-allowed disabled:opacity-50"
+                />
+              </TableHead>
+            )}
             {columns.map((column) => (
               <TableHead key={column.id} className={column.headerClassName}>
                 {column.header}
@@ -84,6 +242,11 @@ export function DataTable<T>({
           {loading ? (
             Array.from({ length: loadingRows }).map((_, rowIndex) => (
               <TableRow key={`skeleton-${rowIndex}`}>
+                {selectable && (
+                  <TableCell className="w-10 px-3">
+                    <Skeleton className="size-4 rounded" />
+                  </TableCell>
+                )}
                 {columns.map((column) => (
                   <TableCell key={column.id} className={column.className}>
                     <Skeleton className="h-4 w-full max-w-[180px]" />
@@ -91,7 +254,7 @@ export function DataTable<T>({
                 ))}
               </TableRow>
             ))
-          ) : rows.length === 0 ? (
+          ) : displayRows.length === 0 ? (
             <TableRow className="hover:bg-transparent">
               <TableCell
                 colSpan={columnCount}
@@ -99,28 +262,30 @@ export function DataTable<T>({
               >
                 <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
                   <div className="flex size-10 items-center justify-center rounded-xl border border-border bg-muted text-muted-foreground">
-                    {emptyIcon ?? (
-                      <Inbox size={20} strokeWidth={1.75} aria-hidden="true" />
-                    )}
+                    {emptyIcon ?? <Inbox size={20} strokeWidth={1.75} aria-hidden="true" />}
                   </div>
-                  <p className="text-sm font-medium text-foreground">{emptyTitle}</p>
-                  {emptyDescription && (
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      {emptyDescription}
-                    </p>
-                  )}
+                  <p className="text-sm font-medium text-foreground">
+                    {hasQuery ? "No matching results" : emptyTitle}
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {hasQuery
+                      ? "Try a different search or clear the search field."
+                      : emptyDescription}
+                  </p>
                 </div>
               </TableCell>
             </TableRow>
           ) : (
-            rows.map((row, rowIndex) => {
-              const key = getRowId ? getRowId(row, rowIndex) : rowIndex;
+            displayRows.map((row, rowIndex) => {
+              const key = rowKey(row, rowIndex);
               return (
                 <TableRow
                   key={key}
+                  data-state={selectedIds.includes(key) ? "selected" : undefined}
                   className={cn(
                     rowClassName?.(row, rowIndex),
-                    onRowClick && "cursor-pointer focus-visible:bg-muted/50 focus-visible:outline-none",
+                    onRowClick &&
+                      "cursor-pointer focus-visible:bg-muted/50 focus-visible:outline-none",
                   )}
                   onClick={onRowClick ? () => onRowClick(row, rowIndex) : undefined}
                   onKeyDown={
@@ -130,6 +295,21 @@ export function DataTable<T>({
                   }
                   tabIndex={onRowClick ? 0 : undefined}
                 >
+                  {selectable && (
+                    <TableCell
+                      className="w-10 px-3"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(key)}
+                        onChange={() => toggleRow(key)}
+                        onClick={(event) => event.stopPropagation()}
+                        aria-label={`Select row ${rowIndex + 1}`}
+                        className="size-4 cursor-pointer accent-primary align-middle"
+                      />
+                    </TableCell>
+                  )}
                   {columns.map((column) => (
                     <TableCell key={column.id} className={column.className}>
                       {column.cell(row, rowIndex)}
@@ -142,9 +322,69 @@ export function DataTable<T>({
         </TableBody>
       </Table>
 
-      {footer && (
-        <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-          {footer}
+      {(footer || pagination) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+          <div>
+            {footer ??
+              (pagination ? (
+                <span>
+                  {pagination.totalItems} item{pagination.totalItems === 1 ? "" : "s"} · Page{" "}
+                  {currentPage} of {totalPages}
+                </span>
+              ) : null)}
+          </div>
+          {pagination && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={loading || currentPage <= 1}
+                onClick={() => pagination.onPageChange(1)}
+                aria-label="First page"
+                className="h-8 gap-1 rounded-[8px] px-2 text-xs"
+              >
+                <ChevronsLeft size={13} strokeWidth={1.75} aria-hidden="true" />
+                First
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={loading || currentPage <= 1}
+                onClick={() => pagination.onPageChange(Math.max(1, currentPage - 1))}
+                aria-label="Previous page"
+                className="h-8 gap-1 rounded-[8px] px-2 text-xs"
+              >
+                <ChevronLeft size={13} strokeWidth={1.75} aria-hidden="true" />
+                Previous
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={loading || currentPage >= totalPages}
+                onClick={() => pagination.onPageChange(Math.min(totalPages, currentPage + 1))}
+                aria-label="Next page"
+                className="h-8 gap-1 rounded-[8px] px-2 text-xs"
+              >
+                Next
+                <ChevronRight size={13} strokeWidth={1.75} aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={loading || currentPage >= totalPages}
+                onClick={() => pagination.onPageChange(totalPages)}
+                aria-label="Last page"
+                className="h-8 gap-1 rounded-[8px] px-2 text-xs"
+              >
+                Last
+                <ChevronsRight size={13} strokeWidth={1.75} aria-hidden="true" />
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -15,12 +15,21 @@ def list_active_blocks(
     *,
     block_type: str | None = None,
     value: str | None = None,
+    search: str | None = None,
 ) -> QuerySet[BlockEntry]:
     queryset = active_blocks_qs()
     if block_type:
         queryset = queryset.filter(block_type=block_type)
     if value:
         queryset = queryset.filter(value=value)
+    if search:
+        query = search.strip()
+        if query:
+            queryset = queryset.filter(
+                Q(value__icontains=query)
+                | Q(reason__icontains=query)
+                | Q(block_type__icontains=query)
+            )
     return queryset
 
 

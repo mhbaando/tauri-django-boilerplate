@@ -65,6 +65,7 @@ export function BlockedDevicesPage() {
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
   const [blockTypeFilter, setBlockTypeFilter] = useState<BlockType | "">("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -85,6 +86,7 @@ export function BlockedDevicesPage() {
           page,
           page_size: PAGE_SIZE,
           block_type: blockTypeFilter || undefined,
+          search: searchQuery || undefined,
         });
         if (!active) return;
         setEntries(response.results);
@@ -105,7 +107,7 @@ export function BlockedDevicesPage() {
     return () => {
       active = false;
     };
-  }, [page, blockTypeFilter, refreshKey]);
+  }, [page, blockTypeFilter, searchQuery, refreshKey]);
 
   const reload = () => setRefreshKey((current) => current + 1);
 
@@ -267,8 +269,6 @@ export function BlockedDevicesPage() {
     },
   ];
 
-  const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-
   return (
     <div className="space-y-4">
       <div>
@@ -422,32 +422,45 @@ export function BlockedDevicesPage() {
         emptyTitle="No active blocks"
         emptyDescription="Devices, IPs, and users blocked from access will appear here."
         emptyIcon={<Ban size={20} strokeWidth={1.75} aria-hidden="true" />}
+        search={{
+          fields: ["value", "reason", "block_type"],
+          placeholder: "Search blocked entries…",
+          value: searchQuery,
+          onValueChange: (next) => {
+            setSearchQuery(next);
+            setPage(1);
+          },
+        }}
+        pagination={{
+          page,
+          pageSize: PAGE_SIZE,
+          totalItems: count,
+          onPageChange: setPage,
+        }}
         toolbar={
           <>
-            <div className="flex items-center gap-2">
-              <select
-                aria-label="Filter by block type"
-                value={blockTypeFilter}
-                onChange={(event) => {
-                  setBlockTypeFilter(event.target.value as BlockType | "");
-                  setPage(1);
-                }}
-                className={selectClass}
-              >
-                <option value="">All types</option>
-                <option value="device">Devices</option>
-                <option value="ip">IP addresses</option>
-                <option value="user">Users</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-2">
+            <select
+              aria-label="Filter by block type"
+              value={blockTypeFilter}
+              onChange={(event) => {
+                setBlockTypeFilter(event.target.value as BlockType | "");
+                setPage(1);
+              }}
+              className={selectClass}
+            >
+              <option value="">All types</option>
+              <option value="device">Devices</option>
+              <option value="ip">IP addresses</option>
+              <option value="user">Users</option>
+            </select>
+            <div className="ml-auto flex items-center gap-2">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 onClick={reload}
                 disabled={loading}
-                className="h-9 rounded-[8px] gap-1.5"
+                className="h-9 gap-1.5 rounded-[8px]"
               >
                 <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
                 Refresh
@@ -456,42 +469,13 @@ export function BlockedDevicesPage() {
                 type="button"
                 size="sm"
                 onClick={() => setShowBlockForm(true)}
-                className="h-9 rounded-[8px] gap-1.5"
+                className="h-9 gap-1.5 rounded-[8px]"
               >
                 <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
                 Block entry
               </Button>
             </div>
           </>
-        }
-        footer={
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {count} active block{count === 1 ? "" : "s"} · Page {page} of {totalPages}
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={page <= 1 || loading}
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
-                className="h-8 rounded-[8px] text-xs"
-              >
-                Previous
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={page >= totalPages || loading}
-                onClick={() => setPage((current) => current + 1)}
-                className="h-8 rounded-[8px] text-xs"
-              >
-                Next
-              </Button>
-            </div>
-          </div>
         }
       />
     </div>

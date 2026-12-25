@@ -24,6 +24,7 @@ class BlocklistViewSet(
         return list_active_blocks(
             block_type=self.request.query_params.get("block_type"),
             value=self.request.query_params.get("value"),
+            search=self.request.query_params.get("search"),
         )
 
     def get_serializer_class(self):

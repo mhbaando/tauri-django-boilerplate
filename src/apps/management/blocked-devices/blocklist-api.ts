@@ -26,6 +26,7 @@ export type BlocklistListInput = {
   page_size?: number;
   block_type?: BlockType | "";
   value?: string;
+  search?: string;
 };
 
 export type BlocklistBlockInput = {
