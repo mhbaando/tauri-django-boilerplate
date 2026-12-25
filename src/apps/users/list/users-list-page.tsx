@@ -466,16 +466,28 @@ export function UsersListPage() {
     {
       id: "actions",
       header: "Actions",
-      headerClassName: "w-[72px] text-right",
-      className: "w-[72px] text-right",
+      headerClassName: "w-[96px] text-right",
+      className: "w-[96px] text-right",
       cell: (user) => {
         const busy = actionId === user.id;
         return (
           <div
-            className="flex justify-end"
+            className="flex items-center justify-end gap-1"
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="outline"
+              disabled={Boolean(actionId)}
+              onClick={() => openEditForm(user)}
+              aria-label={`Edit ${user.email}`}
+              title="Edit user"
+              className="size-8 rounded-[8px]"
+            >
+              <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -483,8 +495,8 @@ export function UsersListPage() {
                   size="icon-sm"
                   variant="ghost"
                   disabled={Boolean(actionId)}
-                  aria-label={`Actions for ${user.email}`}
-                  title="User actions"
+                  aria-label={`More actions for ${user.email}`}
+                  title="More actions"
                   className="size-8 rounded-[8px]"
                 >
                   {busy ? (
@@ -495,11 +507,6 @@ export function UsersListPage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52 rounded-xl">
-                <DropdownMenuItem onSelect={() => openEditForm(user)}>
-                  <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
-                  Edit
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
                 <DropdownMenuLabel className="flex items-center gap-1.5">
                   <Shield size={12} strokeWidth={1.75} aria-hidden="true" />
                   Security
