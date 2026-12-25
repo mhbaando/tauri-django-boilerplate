@@ -131,7 +131,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   className={[
                     "flex h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 text-left text-sm font-medium transition-colors",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/60",
-                    isActive("/users/list")
+                    isActive("/users/list") || isActive("/users/permissions")
                       ? "text-sidebar-accent-foreground"
                       : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                   ].join(" ")}
@@ -156,16 +156,16 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       active={isActive("/users/list")}
                       nested
                     />
+                    <NavLink
+                      to="/users/permissions"
+                      label="Permissions"
+                      icon={<ShieldCheck size={17} strokeWidth={1.75} aria-hidden="true" />}
+                      active={isActive("/users/permissions")}
+                      nested
+                    />
                   </div>
                 )}
               </div>
-
-              <NavLink
-                to="/permissions"
-                label="Permissions"
-                icon={<ShieldCheck size={19} strokeWidth={1.75} aria-hidden="true" />}
-                active={isActive("/permissions")}
-              />
             </div>
           </div>
 
@@ -226,10 +226,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <span className="text-foreground">
               {pathname === "/"
                 ? "Home"
-                : pathname.startsWith("/users")
-                  ? "Users / List"
-                  : pathname === "/permissions"
-                    ? "Permissions"
+                : pathname.startsWith("/users/permissions")
+                  ? "Users / Permissions"
+                  : pathname.startsWith("/users/list")
+                    ? "Users / List"
                     : pathname === "/management/blocked-devices"
                       ? "Management / Blocked Devices"
                       : pathname === "/management/audit-logs"

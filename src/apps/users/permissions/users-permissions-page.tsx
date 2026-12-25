@@ -3,7 +3,7 @@ import { ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePageTitle } from "@/hooks/use-page-title";
 
-export function PermissionsPage() {
+export function UsersPermissionsPage() {
   usePageTitle("Permissions");
 
   return (

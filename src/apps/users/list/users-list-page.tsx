@@ -41,7 +41,7 @@ const userColumns: DataTableColumn<UserRow>[] = [
   },
 ];
 
-export function UsersPage() {
+export function UsersListPage() {
   usePageTitle("Users");
 
   return (
