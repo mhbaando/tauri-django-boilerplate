@@ -313,3 +313,6 @@ Device metadata (`device_ip`, `mac_address`, `os`, `os_version`, `app_version`) 
 
 
 Password recovery endpoints: public `POST /api/v1/auth/password-reset/request/` (always returns `{requested: true}`; active accounts get a hashed 6-digit code by email, 5-min expiry, 1-min cooldown, max 2 attempts) and `POST /api/v1/auth/password-reset/confirm/` (`email`, `code`, `new_password`, `confirm_password`; validates code + Django password validators, updates password, consumes challenge). Stored in `PasswordResetChallenge` (`models/password_reset.py`). Rust commands: `auth_request_password_reset`, `auth_confirm_password_reset`.
+
+
+Splash/session probe: public `GET /api/v1/auth/session/status/` (under `/api/v1/auth/`, so JWT middleware is exempt; BlocklistMiddleware still applies and returns 403 `Access denied.` for blocked devices/IPs). Without Bearer token → `{authenticated: false}`. With Bearer token + `X-Device-Id`, validates via `authenticate_access_token`: valid → `{authenticated: true, device_id}`, invalid/expired/mismatch → `{authenticated: false}`, blocked user → 403 `Access denied.`.

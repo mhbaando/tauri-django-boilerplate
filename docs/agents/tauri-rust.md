@@ -124,3 +124,12 @@ scripts/build-sidecar.sh
 - `src-tauri/src/auth/jwt.rs`: decodes JWT `exp` (no signature trust) to proactively refresh 30 seconds before expiry.
 - `src-tauri/src/auth/session.rs`: `AuthSession` manages token registration, serialized refresh (`tokio::sync::Mutex`), and `private_request` wrappers (GET/POST/PUT/PATCH/DELETE/multipart) that attach Bearer token + device fingerprint headers and retry once after a refresh on 401/token-expired 403. Invalid refresh tokens are cleared from secure storage.
 - `auth_session_status` refreshes/validates at app entry; `auth_logout` clears only token storage — never the local device id or backend Device metadata.
+
+## Splash bootstrap flow
+
+1. Splash window is visible; main window stays hidden.
+2. `main.tsx` registers the local device id, then invokes `app_bootstrap`.
+3. `AuthSession::bootstrap()` checks/no-token public access via `GET /api/v1/auth/session/status/` (BlocklistMiddleware 403 `Access denied.` => blocked), or validates/refreshes keyring tokens against the endpoint.
+4. Frontend sets initial URL to `/blocked`, `/login`, or `/` before loading/rendering the router, then calls `app_ready`.
+5. `app_ready` idempotently closes splash, shows/focuses main; Rust has a 20s safety timeout on main page load so a frontend failure cannot leave the splash stuck forever.
+6. `/blocked` background-polls bootstrap every 15s and on focus/visibility; auth 403 Access denied redirects there.
