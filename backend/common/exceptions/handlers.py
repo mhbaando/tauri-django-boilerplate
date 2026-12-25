@@ -4,6 +4,7 @@ from rest_framework import status
 from rest_framework.views import exception_handler as drf_exception_handler
 
 from common.exceptions import (
+    AccessDeniedError,
     AuthenticationError,
     ConflictError,
     DomainError,
@@ -43,6 +44,8 @@ def api_exception_handler(exc, context):
     if isinstance(exc, DomainError):
         if isinstance(exc, AuthenticationError):
             status_code, default = status.HTTP_401_UNAUTHORIZED, "Authentication failed."
+        elif isinstance(exc, AccessDeniedError):
+            status_code, default = status.HTTP_403_FORBIDDEN, "Access denied."
         elif isinstance(exc, TooManyRequestsError):
             status_code, default = status.HTTP_429_TOO_MANY_REQUESTS, "Too many requests."
         elif isinstance(exc, NotFoundError):

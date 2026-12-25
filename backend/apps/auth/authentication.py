@@ -2,7 +2,7 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.auth.services.tokens import authenticate_access_token
-from common.exceptions import AuthenticationError
+from common.exceptions import AccessDeniedError, AuthenticationError
 
 
 class DeviceBoundJWTAuthentication(JWTAuthentication):
@@ -20,7 +20,7 @@ class DeviceBoundJWTAuthentication(JWTAuthentication):
                 token=raw_token,
                 device_identifier=request.headers.get("X-Device-Id"),
             )
-        except AuthenticationError as exc:
+        except (AccessDeniedError, AuthenticationError) as exc:
             raise AuthenticationFailed(str(exc)) from exc
         request.device = device
         return user, token

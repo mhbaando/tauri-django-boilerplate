@@ -4,7 +4,7 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 
 from apps.auth.models import Device
 from apps.auth.services.tokens import validate_refresh_token_device
-from common.exceptions import AuthenticationError
+from common.exceptions import AccessDeniedError, AuthenticationError
 
 
 class DeviceSerializer(serializers.ModelSerializer):
@@ -53,6 +53,6 @@ class DeviceBoundRefreshSerializer(TokenRefreshSerializer):
                 refresh_token=attrs["refresh"],
                 device_identifier=device_identifier,
             )
-        except AuthenticationError as exc:
+        except (AccessDeniedError, AuthenticationError) as exc:
             raise AuthenticationFailed(str(exc)) from exc
         return super().validate(attrs)

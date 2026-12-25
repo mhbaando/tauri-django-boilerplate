@@ -1,0 +1,38 @@
+from django.db.models import Q, QuerySet
+from django.utils import timezone
+
+from apps.security.models import BlockEntry
+
+
+def active_blocks_qs() -> QuerySet[BlockEntry]:
+    now = timezone.now()
+    return BlockEntry.objects.filter(is_active=True).filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=now)
+    )
+
+
+def list_active_blocks(
+    *,
+    block_type: str | None = None,
+    value: str | None = None,
+) -> QuerySet[BlockEntry]:
+    queryset = active_blocks_qs()
+    if block_type:
+        queryset = queryset.filter(block_type=block_type)
+    if value:
+        queryset = queryset.filter(value=value)
+    return queryset
+
+
+def get_active_block(*, block_type: str, value: str) -> BlockEntry | None:
+    now = timezone.now()
+    return (
+        BlockEntry.objects.filter(block_type=block_type, value=value, is_active=True)
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+        .order_by("-created_at")
+        .first()
+    )
+
+
+def list_active_blocks_for_batch(batch_id) -> QuerySet[BlockEntry]:
+    return active_blocks_qs().filter(batch_id=batch_id)

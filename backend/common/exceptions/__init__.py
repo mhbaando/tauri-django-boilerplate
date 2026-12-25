@@ -6,6 +6,10 @@ class AuthenticationError(DomainError):
     """Authentication failed (invalid credentials, invalid/expired token, device mismatch)."""
 
 
+class AccessDeniedError(DomainError):
+    """Access is denied by the security blocklist (user/device/IP blocked)."""
+
+
 class NotFoundError(DomainError):
     """Requested resource does not exist."""
 

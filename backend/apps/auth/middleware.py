@@ -1,7 +1,7 @@
 from django.http import JsonResponse
 
 from apps.auth.services.tokens import authenticate_access_token
-from common.exceptions import AuthenticationError
+from common.exceptions import AccessDeniedError, AuthenticationError
 
 
 class JWTAuthenticationMiddleware:
@@ -23,7 +23,7 @@ class JWTAuthenticationMiddleware:
                         token=token,
                         device_identifier=request.headers.get("X-Device-Id"),
                     )
-                except AuthenticationError as exc:
+                except (AccessDeniedError, AuthenticationError) as exc:
                     return JsonResponse(
                         {"error": True, "Message": str(exc), "data": []},
                         status=403,

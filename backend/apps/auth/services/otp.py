@@ -10,8 +10,9 @@ from django.utils import timezone
 from apps.auth.models import Device, OTPChallenge
 from apps.auth.selectors.device import get_user_device_any
 from apps.auth.selectors.otp import get_otp_by_id_for_update
+from apps.security.services.blocklist import is_device_blocked, is_user_blocked
 from apps.users.models import User
-from common.exceptions import ValidationError
+from common.exceptions import AccessDeniedError, ValidationError
 
 OTP_LENGTH = 6
 
@@ -111,6 +112,8 @@ def verify_otp_challenge(
             user = User.objects.filter(pk=challenge.user_id, is_active=True).first()
             if user is None:
                 error = "Invalid or expired OTP."
+            elif is_user_blocked(str(user.id)) or is_device_blocked(challenge.device_id):
+                raise AccessDeniedError("Access denied.")
             elif not check_password(code.strip(), challenge.code_hash):
                 challenge.attempts += 1
                 if challenge.attempts >= challenge.max_attempts:

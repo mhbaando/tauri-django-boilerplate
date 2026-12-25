@@ -6,8 +6,9 @@ from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.auth.selectors.device import get_user_device_by_id
+from apps.security.services.blocklist import is_device_blocked, is_user_blocked
 from apps.users.models import User
-from common.exceptions import AuthenticationError
+from common.exceptions import AccessDeniedError, AuthenticationError
 
 
 def issue_tokens_for_device(*, user: User, device) -> dict[str, str]:
@@ -32,6 +33,8 @@ def _check_device_binding(*, token, user: User, device_identifier: str | None) -
     device = get_user_device_by_id(user=user, device_id=device_claim)
     if device is None or not secrets.compare_digest(device.device_id, device_identifier):
         raise AuthenticationError("Device is not recognized.")
+    if is_device_blocked(device.device_id):
+        raise AccessDeniedError("Access denied.")
 
 
 def authenticate_access_token(
@@ -50,6 +53,8 @@ def authenticate_access_token(
     user = _get_active_user(access.get(api_settings.USER_ID_CLAIM))
     if user is None:
         raise AuthenticationError("User not found or inactive.")
+    if is_user_blocked(str(user.id)):
+        raise AccessDeniedError("Access denied.")
 
     _check_device_binding(token=access, user=user, device_identifier=device_identifier)
     device = get_user_device_by_id(user=user, device_id=access.get("device_id"))
@@ -74,5 +79,7 @@ def validate_refresh_token_device(
     user = _get_active_user(refresh.get(api_settings.USER_ID_CLAIM))
     if user is None:
         raise AuthenticationError("User not found or inactive.")
+    if is_user_blocked(str(user.id)):
+        raise AccessDeniedError("Access denied.")
 
     _check_device_binding(token=refresh, user=user, device_identifier=device_identifier)

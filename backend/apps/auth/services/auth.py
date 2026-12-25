@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db import transaction
 from django.utils import timezone
@@ -14,7 +15,25 @@ from apps.auth.services.otp import (
     verify_otp_challenge,
 )
 from apps.auth.services.tokens import issue_tokens_for_device
-from common.exceptions import AuthenticationError, TooManyRequestsError
+from apps.security.services.attempts import (
+    clear_unknown_user_attempts,
+    clear_wrong_password_attempts,
+    record_unknown_user_attempt,
+    record_wrong_password_attempt,
+)
+from apps.security.services.blocklist import (
+    block_machine,
+    block_user_account,
+    is_device_blocked,
+    is_ip_blocked,
+    is_user_blocked,
+)
+from apps.users.models import User
+from common.exceptions import (
+    AccessDeniedError,
+    AuthenticationError,
+    TooManyRequestsError,
+)
 
 
 @dataclass(frozen=True)
@@ -44,10 +63,53 @@ def login_with_password(
     normalized_email = email.strip().lower()
     device_id = device_id.strip()
 
+    # Defense in depth: middleware blocks these for HTTP requests too.
+    if is_ip_blocked(ip_address) or is_device_blocked(device_id):
+        raise AccessDeniedError("Access denied.")
+
+    user_record = User.objects.filter(email=normalized_email).first()
+    if user_record is not None and (
+        not user_record.is_active or is_user_blocked(str(user_record.id))
+    ):
+        raise AccessDeniedError("Access denied.")
+
     user = authenticate(email=normalized_email, password=password)
-    if user is None or not user.is_active:
+    if user is None:
+        if user_record is None:
+            failures = record_unknown_user_attempt(
+                email=normalized_email,
+                ip_address=ip_address,
+                device_id=device_id,
+            )
+            if failures >= settings.UNKNOWN_USER_MAX_ATTEMPTS:
+                block_machine(
+                    ip_address=ip_address,
+                    device_id=device_id,
+                    reason="unknown_user",
+                    metadata={"attempts": failures},
+                )
+                raise AccessDeniedError("Access denied.")
+        else:
+            failures = record_wrong_password_attempt(
+                user=user_record,
+                email=normalized_email,
+                ip_address=ip_address,
+                device_id=device_id,
+            )
+            if failures >= settings.WRONG_PASSWORD_MAX_ATTEMPTS:
+                block_user_account(
+                    user=user_record,
+                    device_id=device_id,
+                    ip_address=ip_address,
+                    reason="wrong_password",
+                    metadata={"attempts": failures},
+                )
+                raise AccessDeniedError("Access denied.")
         # Generic message avoids user enumeration (OWASP authentication guidance).
         raise AuthenticationError("Invalid email or password.")
+
+    clear_unknown_user_attempts(ip_address=ip_address, device_id=device_id)
+    clear_wrong_password_attempts(user=user)
 
     now = timezone.now()
     device = get_user_device(user=user, device_id=device_id)

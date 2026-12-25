@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "apps.users",
     "apps.auth",
+    "apps.security",
     "channels",
     "rest_framework",
     "rest_framework_simplejwt",
@@ -61,6 +62,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.security.middleware.BlocklistMiddleware",
     "apps.auth.middleware.JWTAuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -237,6 +239,14 @@ EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+
+# Automatic blocking / blocklist
+UNKNOWN_USER_MAX_ATTEMPTS = int(os.environ.get("UNKNOWN_USER_MAX_ATTEMPTS", "3"))
+WRONG_PASSWORD_MAX_ATTEMPTS = int(os.environ.get("WRONG_PASSWORD_MAX_ATTEMPTS", "5"))
+LOGIN_FAILURE_WINDOW_MINUTES = int(os.environ.get("LOGIN_FAILURE_WINDOW_MINUTES", "15"))
+# 0 = permanent until manually unblocked
+AUTO_BLOCK_TTL_MINUTES = int(os.environ.get("AUTO_BLOCK_TTL_MINUTES", "0"))
+BLOCKLIST_CACHE_TTL_SECONDS = int(os.environ.get("BLOCKLIST_CACHE_TTL_SECONDS", "30"))
 
 
 # Django Channels (Redis-backed channel layer)
