@@ -1,6 +1,6 @@
 # Django Layout, Layering, Shared Building Blocks & Settings
 
-This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/`, `backend/apps/`) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI. **Two apps are implemented:** `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware; AppConfig label `app_auth`) and `apps.users` (custom `users.User` inheriting `BaseModel` with phone/photo fields + user CRUD only). Follow this layout for every new app and use them as references.
+This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/`, `backend/apps/`) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI. **Three apps are implemented:** `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware; AppConfig label `app_auth`), `apps.users` (custom `users.User` inheriting `BaseModel` with phone/photo fields + user CRUD only), and `apps.security` (failed-attempt tracking, BlockEntry blocklist, blocklist middleware, staff block/unblock API). Follow this layout for every new app and use them as references.
 
 ## Top-Level Layout
 
@@ -60,6 +60,7 @@ backend/
     ├── __init__.py
     ├── auth/                   # implemented: OTP login, devices, device-bound JWT, middleware (label app_auth)
     ├── users/                  # implemented: custom User (BaseModel) + CRUD endpoints
+    ├── security/               # implemented: attempts, blocklist, middleware, staff blocklist API
     ├── core/                   # planned: health + app-level helpers
     └── <domain>/               # e.g. items/, orders/, customers/
 ```
@@ -573,6 +574,30 @@ apps/users/
 - User CRUD uses DRF's global default permission (`IsAuthenticated`); do not add `permission_classes = [IsAuthenticated]` to views. Only `LoginView`/`VerifyOTPView` are genuinely public (`AllowAny` + no authentication); `RefreshTokenView` requires device header and validates refresh binding.
 - Auth views/flow return `success_response` envelopes; errors flow through the global exception handler (generic credentials error for wrong password and unknown/deleted/inactive email).
 
+**`apps/security/`** (blocking + attempt tracking only):
+
+```text
+apps/security/
+├── apps.py, urls.py            # DefaultRouter: blocklist -> BlocklistViewSet (staff only)
+├── middleware.py               # BlocklistMiddleware: blocked IP/device -> 403 envelope before views
+├── models/{block_entry,login_attempt}.py  # BlockEntry(user/device/ip); LoginAttempt(unknown_user/wrong_password)
+├── selectors/{blocklist,attempts}.py      # active blocks/lookup/batch; windowed attempt counts
+├── services/
+│   ├── blocklist.py            # is_blocked/is_ip/device/user_blocked (cached), block_device, block_machine,
+│   │                           # block_user_account (batch+deactivate), block_entity, unblock_entry (cascade for user)
+│   └── attempts.py             # record/clear unknown-user & wrong-password attempts
+├── serializers/blocklist.py    # BlockEntrySerializer, BlockEntryCreateSerializer
+├── views/blocklist.py          # BlocklistViewSet (List/Create/Destroy; IsAdminUser)
+├── migrations/
+└── tests/{test_blocking_flow,test_blocklist_api}.py
+```
+
+- `BlockEntry` types: `user` (value = user UUID), `device` (value = client `device_id`), `ip` (normalized via `ipaddress`). Fields: `value`, optional `user` FK, `reason`, `batch_id` (groups auto-block entries), `is_active`, optional `expires_at`, `metadata`; inherits `BaseModel` (UUID pk/timestamps/audit/soft delete).
+- `LoginAttempt` records `UNKNOWN_USER` and `WRONG_PASSWORD` failures (`email`, `ip_address`, `device_id`, optional `user`); counting uses `LOGIN_FAILURE_WINDOW_MINUTES`; successful password login soft-deletes attempts to reset counters. Auto-block failures persist their threshold attempts before raising (service raises after recording/blocking).
+- Automatic rules: 3 unknown-email failures per IP+device within window → block IP + device (`batch_id`); 5 wrong-password failures per existing user within window → deactivate user (`is_active=False`) + block user + all known `Device.device_id`s + current device + current IP in one batch (`reason="wrong_password"`). Below thresholds both wrong password and unknown/deleted/inactive email return generic 401 `"Invalid email or password."`; threshold response is 403 `{"error": true, "Message": "Access denied.", "data": []}`.
+- Blocklist lookup: cache (`BLOCKLIST_CACHE_TTL_SECONDS`, Redis) with DB fallback on miss/error; every block/unblock invalidates the affected cache keys. `BlocklistMiddleware` (before JWT middleware) checks `/api/` except `/api/health/` for blocked `REMOTE_ADDR` IP or blocked `X-Device-Id` header and returns 403 envelope before views (login/OTP included). Blocked users/devices are also rejected in JWT auth, refresh, login, and OTP verification.
+- Staff management API (`IsAdminUser` explicit permission override): `GET /api/v1/security/blocklist/` (active entries, optional `?block_type=&value=`), `POST /api/v1/security/blocklist/` `{block_type, value, reason?, expires_at?}` → 201, `DELETE /api/v1/security/blocklist/{id}/` → 200 `data: []` (unblock; unblocking a user entry also deactivates its `batch_id` entries and reactivates the user). Blocklist settings: `UNKNOWN_USER_MAX_ATTEMPTS=3`, `WRONG_PASSWORD_MAX_ATTEMPTS=5`, `LOGIN_FAILURE_WINDOW_MINUTES=15`, `AUTO_BLOCK_TTL_MINUTES=0` (0=permanent), `BLOCKLIST_CACHE_TTL_SECONDS=30`.
+
 ### `apps/core/` (planned)
 
 Installed app for app-level shared functionality:
@@ -653,6 +678,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.security.middleware.BlocklistMiddleware",
     "apps.auth.middleware.JWTAuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -728,6 +754,13 @@ EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+
+# Automatic blocking / blocklist
+UNKNOWN_USER_MAX_ATTEMPTS = int(os.environ.get("UNKNOWN_USER_MAX_ATTEMPTS", "3"))
+WRONG_PASSWORD_MAX_ATTEMPTS = int(os.environ.get("WRONG_PASSWORD_MAX_ATTEMPTS", "5"))
+LOGIN_FAILURE_WINDOW_MINUTES = int(os.environ.get("LOGIN_FAILURE_WINDOW_MINUTES", "15"))
+AUTO_BLOCK_TTL_MINUTES = int(os.environ.get("AUTO_BLOCK_TTL_MINUTES", "0"))
+BLOCKLIST_CACHE_TTL_SECONDS = int(os.environ.get("BLOCKLIST_CACHE_TTL_SECONDS", "30"))
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
 
@@ -914,6 +947,24 @@ All endpoints return the response envelope: success `{"error": false, "Message":
 - `rest_framework_simplejwt.token_blacklist` must stay in `INSTALLED_APPS` + migrated for rotation blacklist.
 - `DJANGO_AUTH_TOKEN` is an optional local sidecar handshake token, not API auth; DRF/JWT is the primary auth.
 
+## Security / Blocklist (scaffolded)
+
+- Middleware order: `AuthenticationMiddleware` → `BlocklistMiddleware` → `JWTAuthenticationMiddleware` → … `BlocklistMiddleware` blocks `/api/` requests (except `/api/health/`) from blocked IP or blocked `X-Device-Id` with 403 envelope `{"error": true, "Message": "Access denied.", "data": []}` before any view runs.
+- Lookup performance: cached in Redis via Django cache (`BLOCKLIST_CACHE_TTL_SECONDS=30`); block/unblock and cascade unblock call `invalidate_block_cache`; DB fallback if cache errors; blocked cache never outlives `expires_at`.
+- Rules/settings:
+  - `UNKNOWN_USER_MAX_ATTEMPTS=3` (per IP + device, window `LOGIN_FAILURE_WINDOW_MINUTES=15`) → block IP + device.
+  - `WRONG_PASSWORD_MAX_ATTEMPTS=5` (per user, same window) → deactivate user + block user, all known devices, current device, and IP with shared `batch_id`.
+  - `AUTO_BLOCK_TTL_MINUTES=0` → automatic blocks permanent until manual unblock; set >0 for temporary blocks. Expired entries are ignored by lookups/filters.
+  - Successful password login clears attempt counters (soft-deletes `LoginAttempt` rows).
+- Management API (staff only — explicit `permission_classes = [IsAdminUser]` because access differs from global default):
+  | Endpoint | Method | Body | Response `data` |
+  | --- | --- | --- | --- |
+  | `/api/v1/security/blocklist/` | GET | optional `?block_type=&value=` | active block entries list |
+  | `/api/v1/security/blocklist/` | POST | `{block_type: "user"|"device"|"ip", value, reason?, expires_at?}` | created block entry (201) |
+  | `/api/v1/security/blocklist/{id}/` | DELETE | — | `[]` (unblocked, 200; user block cascades batch + reactivates user) |
+- Tests must clear cache between tests (`autouse` `cache.clear()` fixture in `conftest.py`) and use distinct `REMOTE_ADDR` values when an IP gets blocked mid-test; blocked IP blocks staff requests from that IP too (manage from an unblocked address).
+- OWASP caveats: IP/device blocking is defense-in-depth (shared NAT/local loopback `127.0.0.1` means IP blocking can affect all local clients; IP blocking alone is bypassable), so device-bound JWT + OTP remain primary controls; thresholds/windows + generic errors + manual unblock/optional TTL mitigate lockout DoS.
+
 ## pyproject.toml (actual scaffold)
 
 ```toml
@@ -961,4 +1012,4 @@ select = ["E", "F", "I", "UP", "B", "DJ"]
 "**/migrations/*.py" = ["E501", "I001"]
 ```
 
-When PyInstaller packaging starts, add `pyinstaller` to the dev dependency group. No apps are created yet — `apps/` only contains `__init__.py`.
+When PyInstaller packaging starts, add `pyinstaller` to the dev dependency group. Implemented apps live in `apps/{auth,users,security}`; `apps/core` (health) is still planned.

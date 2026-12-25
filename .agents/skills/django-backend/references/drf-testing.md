@@ -21,7 +21,20 @@ backend/
 # backend/conftest.py
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from rest_framework.test import APIClient
+
+
+@pytest.fixture(autouse=True)
+def use_locmem_email(settings):
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+
+
+@pytest.fixture(autouse=True)
+def clear_cache():
+    cache.clear()
+    yield
+    cache.clear()
 
 
 @pytest.fixture
@@ -297,6 +310,15 @@ Middleware/auth tests:
 - All API test paths are versioned (`/api/v1/...`); only the health liveness probe stays at `/api/health/`.
 - Auth tests hit PostgreSQL (blacklist/outstanding token tables require migrations; pytest-django applies them automatically) and Redis is not required unless a test touches the channel layer.
 - OTP failure tests: attempts persist across requests; expiry/consumed checks return `400` envelope; `mailoutbox` captures codes (console backend prints OTP to logs in dev; use locmem in tests).
+
+## Security / Blocking Tests
+
+Keep blocking tests in `apps/security/tests/`:
+- Unknown-email failures: 2 attempts → 401 generic; 3rd → 403 `{"error": true, "Message": "Access denied.", "data": []}`; `LoginAttempt` rows = 3; active `BlockEntry` rows for `device` + `ip` share `batch_id`. Next request from that IP/device is rejected by `BlocklistMiddleware` before the view; different `REMOTE_ADDR` + device still works.
+- Wrong-password failures: first 4 → 401 generic; 5th → 403; user `is_active=False`; active blocks for `user` + all known `device_id`s + current device + IP share `batch_id`. Successful password login before the threshold clears `LoginAttempt` counters (soft delete).
+- Staff API: non-staff call → 403; staff `POST /api/v1/security/blocklist/` blocks device → middleware returns 403 before login; `DELETE .../{id}/` unblocks → login proceeds (OTP required for new device); unblocking a user entry cascades batch and restores user.
+- Token/middleware: blocked device/user tokens return 403 envelope; unblocking device invalidates cache immediately.
+- Tests that block the current IP must pass `REMOTE_ADDR="10.0.0.x"` on subsequent requests that should bypass the block (including staff management calls), and rely on the autouse `cache.clear()` fixture for isolation.
 
 ## DRF Layer Rules (quick reference)
 

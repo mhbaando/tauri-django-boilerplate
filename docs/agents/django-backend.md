@@ -2,13 +2,14 @@
 
 Stack-specific guidance for coding agents working on `backend/`. Repo-wide rules live in `AGENTS.md`; on-demand operational steps, code examples and the mandatory layer rules live in `.agents/skills/django-backend/`.
 
-> **Status:** Django 5.2.20 + DRF + SimpleJWT project is scaffolded in `backend/` (`config/settings/{base,dev,prod}.py`, PostgreSQL via psycopg 3, Redis cache + Channels layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, `.env` loaded with python-dotenv, `common/` foundation). **Two apps are implemented:** `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware; app label `app_auth`) and `apps.users` (custom `users.User` inheriting `BaseModel` + user CRUD). Other apps follow the layer rules below.
+> **Status:** Django 5.2.20 + DRF + SimpleJWT project is scaffolded in `backend/` (`config/settings/{base,dev,prod}.py`, PostgreSQL via psycopg 3, Redis cache + Channels layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, `.env` loaded with python-dotenv, `common/` foundation). **Three apps are implemented:** `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware; app label `app_auth`), `apps.users` (custom `users.User` inheriting `BaseModel` + user CRUD), and `apps.security` (failed-attempt tracking, automatic/user blocklist, blocklist middleware, staff block/unblock API). Other apps follow the layer rules below.
 
 ## Role in the Boilerplate
 
 Django is a **local REST API sidecar** owned by the Tauri host:
 
 - Serves versioned JSON under `/api/v1/` (future `/api/v2/`) and WebSockets under `/ws/` via ASGI (uvicorn + Django Channels) on `127.0.0.1:<port>`.
+- `apps.security` owns automatic and manual blocking: failed login attempts (`LoginAttempt`), blocklist entries (`BlockEntry`, types `user`/`device`/`ip`), blocklist middleware, and staff management endpoints. See "Automatic blocking & blocklist" below.
 - Splits responsibilities: `apps.auth` owns authentication only; `apps.users` owns the custom user model (`users.User`, `AUTH_USER_MODEL="users.User"`, inherits `BaseModel`; email login; `phone` + `photo` fields) and user CRUD (`GET/POST /api/v1/users/`, `GET/PUT/PATCH/DELETE /api/v1/users/{id}/`). DRF defaults are `apps.auth.authentication.DeviceBoundJWTAuthentication` + `IsAuthenticated` (global; don't repeat `permission_classes = [IsAuthenticated]` in views). JWT is stateless: **no logout endpoint**.
 - **Auth flow (`apps.auth`, mounted at `/api/v1/auth/`):** `POST login/` with `{email, password, device_id, device_name?, platform?}`
   - Valid email+password + already-trusted device → tokens immediately (`otp_required: false`).
@@ -86,6 +87,7 @@ backend/
 └── apps/
     ├── auth/                   # implemented: OTP login, devices, device-bound JWT, middleware (label app_auth)
     ├── users/                  # implemented: users.User (BaseModel) + user CRUD
+    ├── security/               # implemented: attempts, blocklist, BlocklistMiddleware, staff blocklist API
     ├── core/                   # planned: health endpoint + app-level helpers
     └── <domain>/               # e.g. items/
         ├── apps.py, admin.py, urls.py
@@ -173,6 +175,19 @@ All JSON responses use one shape:
 - Users `UserViewSet` returns `success_response(...)` for list/retrieve/create/update/delete (delete returns `200` with `data: []`).
 - Tests must assert the envelope keys (`error`, `Message`, `data`) on success and error paths.
 
+### Automatic blocking & blocklist (implemented)
+
+- `apps.security.models`: `LoginAttempt` (soft-deleted on successful password login to reset counters) and `BlockEntry` (`block_type` user/device/ip, `value`, optional `user`, `reason`, `batch_id`, `is_active`, optional `expires_at`, `metadata`; inherits `BaseModel`). Indexes on lookup fields.
+- **Rules** (window `LOGIN_FAILURE_WINDOW_MINUTES=15`):
+  - Unknown username/email (not found): **3** failures per IP+device → `block_machine()` blocks `device_id` + IP in one batch (403 envelope when threshold hit).
+  - Existing user + wrong password: **5** failures per user → `block_user_account()` deactivates user (`is_active=False`) and blocks user + all known `Device.device_id`s + current `device_id` + current IP with shared `batch_id`; threshold response is 403 `{"error": true, "Message": "Access denied.", "data": []}`.
+  - Successful password clears that user's wrong-password attempts and the machine's unknown-user attempts.
+  - Failures 1–4 (wrong password) and 1–2 (unknown user) return generic 401 `"Invalid email or password."` (no enumeration).
+- **Middleware**: `apps.security.middleware.BlocklistMiddleware` is ordered before `JWTAuthenticationMiddleware`; for `/api/` paths except `/api/health/`, blocked IP or `X-Device-Id` returns 403 envelope `"Access denied."` before reaching any view (including login/OTP). Cache via `BLOCKLIST_CACHE_TTL_SECONDS=30` using Redis/cache with DB fallback; block/unblock invalidates cache. Token/login/OTP/refresh checks also reject blocked users/devices.
+- **Staff API** (`IsAdminUser`, explicit permission override): `GET /api/v1/security/blocklist/` (active entries, optional `?block_type=&value=`) — `POST /api/v1/security/blocklist/` `{block_type: "user"|"device"|"ip", value, reason?, expires_at?}` → 201 entry — `DELETE /api/v1/security/blocklist/{id}/` → 200 `data: []` (unblock; unblocking a user entry cascades batch entries + reactivates user).
+- **Settings**: `UNKNOWN_USER_MAX_ATTEMPTS=3`, `WRONG_PASSWORD_MAX_ATTEMPTS=5`, `LOGIN_FAILURE_WINDOW_MINUTES=15`, `AUTO_BLOCK_TTL_MINUTES=0` (0 = permanent until manually unblocked), `BLOCKLIST_CACHE_TTL_SECONDS=30`.
+- **Research note**: OWASP recommends account-scoped lockout counters (used for known users) + central window/threshold, and warns IP/device blocking alone is bypassable/shared-NAT collateral; keep device-bound JWTs + OTP as primary controls; manual unblock/staff visibility + optional TTL mitigate lockout DoS.
+
 ### Security
 - Loopback only; no `0.0.0.0`, no `"*"` for hosts/CORS.
 - `DEBUG=False` in prod; never commit `.env` (contains the PostgreSQL password) or secrets.
@@ -223,7 +238,8 @@ scripts/build-sidecar.sh
 - [ ] Auth flow verified: `POST /api/v1/auth/login/` returns `otp_required` + emails code for new devices; correct OTP creates/trusts `Device` and returns device-bound tokens; second login from trusted device skips OTP; `POST /api/v1/auth/token/refresh/` with `X-Device-Id` rotates refresh and rejects old refresh; wrong password and unknown/soft-deleted email return the same generic 401 envelope; no logout endpoint.
 - [ ] Token security verified: valid access token + matching `X-Device-Id` works; missing/wrong device header, expired/invalid token, refresh token used as access, soft-deleted device/user return 403 envelope from middleware; missing token returns 401 envelope.
 - [ ] User CRUD verified: authenticated create/list/retrieve/update/delete; delete soft-deletes (hidden from `objects`, present in `all_objects`); phone/photo update works (photo via multipart).
-- [ ] All API responses use the envelope: success `{error: false, Message: "Success", data: ...}`; errors `{error: true, Message: ..., data: []}` (including 401/404/409/validation).
+- [ ] All API responses use the envelope: success `{error: false, Message: "Success", data: ...}`; errors `{error: true, Message: ..., data: []}` (including 401/403/404/409/429/validation).
+- [ ] Auto-blocking verified: 3 unknown-email failures block IP+device; 5 wrong-password failures deactivate user and block user+all devices+IP in one batch; successful login resets attempt counters; blocked machine gets 403 envelope from middleware before views; blocked device/user tokens rejected; staff can list/block/unblock via `/api/v1/security/blocklist/`; unblocking user restores user and batch entries; cache invalidates immediately.
 - [ ] URL versioning works: v1 routes resolve under `/api/v1/...` with `request.version == "v1"`; unversioned old routes return 404; `ALLOWED_VERSIONS` matches mounted versions.
 - [ ] CORS success for packaged Tauri origins and dev origin.
 - [ ] `uvicorn config.asgi:application` starts and serves HTTP; `/api/health/` works once implemented.
