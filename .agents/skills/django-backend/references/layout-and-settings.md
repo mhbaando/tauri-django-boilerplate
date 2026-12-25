@@ -817,8 +817,14 @@ CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS")
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 CORS_ALLOW_CREDENTIALS = False
 
-# OTP / email delivery
+# OTP / email / password-reset delivery
 OTP_DELIVERY_CHANNEL = os.environ.get("OTP_DELIVERY_CHANNEL", "email")
+PASSWORD_RESET_DELIVERY_CHANNEL = os.environ.get(
+    "PASSWORD_RESET_DELIVERY_CHANNEL", OTP_DELIVERY_CHANNEL
+)
+WHATSAPP_API_URL = os.environ.get("WHATSAPP_API_URL", "https://graph.facebook.com/v22.0")
+WHATSAPP_PHONE_NUMBER_ID = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "")
+WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
 OTP_EXPIRY_MINUTES = int(os.environ.get("OTP_EXPIRY_MINUTES", "5"))
 OTP_MAX_ATTEMPTS = int(os.environ.get("OTP_MAX_ATTEMPTS", "2"))
 OTP_COOLDOWN_INITIAL_MINUTES = int(os.environ.get("OTP_COOLDOWN_INITIAL_MINUTES", "1"))
@@ -956,7 +962,7 @@ Confirm `build.devUrl` in `tauri.conf.json` matches the dev origin you allow. If
 - `DEFAULT_PARSER_CLASSES` includes JSON, multipart, form.
 - `SIMPLE_JWT`: access 15 min, refresh 7 days, refresh rotation + blacklist, `AUTH_HEADER_TYPES=("Bearer",)`; JWT signing uses `SECRET_KEY`.
 - `JWTAuthenticationMiddleware` in `MIDDLEWARE` (after `AuthenticationMiddleware`): for `/api/` paths except `/api/v1/auth/`, if `Authorization: Bearer <token>` is present it validates via `authenticate_access_token`; failures return **403** JSON envelope `{"error": true, "Message": "...", "data": []}` (expired/invalid token, missing/mismatched `X-Device-Id`, deleted device, inactive/deleted user). Missing token passes through; DRF's `IsAuthenticated` then returns 401 envelope. New API paths inherit middleware automatically.
-- OTP/email settings: `OTP_DELIVERY_CHANNEL=email` (provider function `apps/auth/services/otp.py::send_otp_code`; swap/add WhatsApp later), `OTP_EXPIRY_MINUTES=5`, `OTP_MAX_ATTEMPTS=2`, `OTP_COOLDOWN_INITIAL_MINUTES=1`, `OTP_COOLDOWN_SECOND_MINUTES=5`, `OTP_COOLDOWN_FACTOR=3`, `OTP_COOLDOWN_MAX_MINUTES=300` (1m, 5m, 15m, 45m, 135m, 300m cap), `DJANGO_EMAIL_BACKEND` (console dev / SMTP env vars prod), `DEFAULT_FROM_EMAIL`.
+- OTP/email settings: `OTP_DELIVERY_CHANNEL=email` (provider function `apps/auth/services/otp.py::send_otp_code`; swap/add WhatsApp later), `OTP_EXPIRY_MINUTES=5`, `OTP_MAX_ATTEMPTS=2`, `OTP_COOLDOWN_INITIAL_MINUTES=1`, `OTP_COOLDOWN_SECOND_MINUTES=5`, `OTP_COOLDOWN_FACTOR=3`, `OTP_COOLDOWN_MAX_MINUTES=300` (1m, 5m, 15m, 45m, 135m, 300m cap), `DJANGO_EMAIL_BACKEND` (console dev / SMTP env vars prod), `DEFAULT_FROM_EMAIL`. Password reset delivery uses `PASSWORD_RESET_DELIVERY_CHANNEL` (`email` or `whatsapp`, default `OTP_DELIVERY_CHANNEL`) with WhatsApp Cloud API env (`WHATSAPP_API_URL`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`).
 
 ### Routing
 
