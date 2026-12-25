@@ -16,3 +16,7 @@ class ConflictError(DomainError):
 
 class ValidationError(DomainError):
     """Input or business-rule validation failed."""
+
+
+class TooManyRequestsError(DomainError):
+    """Rate limit / cooldown is active; retry later."""

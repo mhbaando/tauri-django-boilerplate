@@ -19,8 +19,11 @@ class OTPChallenge(BaseModel):
     code_hash = models.CharField(max_length=255)
     expires_at = models.DateTimeField()
     attempts = models.PositiveSmallIntegerField(default=0)
-    max_attempts = models.PositiveSmallIntegerField(default=5)
+    max_attempts = models.PositiveSmallIntegerField(default=2)
     consumed_at = models.DateTimeField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    cooldown_level = models.PositiveSmallIntegerField(default=1)
+    cooldown_until = models.DateTimeField(null=True, blank=True)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
 
     class Meta:

@@ -1,21 +1,20 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db import transaction
 from django.utils import timezone
 
 from apps.auth.models import Device
 from apps.auth.selectors.device import get_user_device
-from apps.auth.selectors.otp import get_pending_otp
+from apps.auth.selectors.otp import get_latest_otp
 from apps.auth.services.otp import (
     create_otp_challenge,
     send_otp_code,
     verify_otp_challenge,
 )
 from apps.auth.services.tokens import issue_tokens_for_device
-from common.exceptions import AuthenticationError
+from common.exceptions import AuthenticationError, TooManyRequestsError
 
 
 @dataclass(frozen=True)
@@ -23,6 +22,7 @@ class LoginResult:
     otp_required: bool
     otp_id: str | None = None
     expires_in: int | None = None
+    resend_after: int | None = None
     tokens: dict[str, str] | None = None
     device: Device | None = None
 
@@ -61,16 +61,22 @@ def login_with_password(
         tokens = issue_tokens_for_device(user=user, device=device)
         return LoginResult(otp_required=False, tokens=tokens, device=device)
 
-    pending = get_pending_otp(user=user, device_id=device_id)
-    if (
-        pending is not None
-        and (now - pending.created_at).total_seconds() < settings.OTP_RESEND_COOLDOWN_SECONDS
-    ):
-        return LoginResult(
-            otp_required=True,
-            otp_id=str(pending.id),
-            expires_in=_expires_in_seconds(pending.expires_at, now),
-        )
+    latest = get_latest_otp(user=user, device_id=device_id)
+    next_level = 1
+    if latest is not None and latest.verified_at is None:
+        next_level = latest.cooldown_level + 1
+        if latest.cooldown_until is not None and now < latest.cooldown_until:
+            remaining = max(1, int((latest.cooldown_until - now).total_seconds()))
+            still_usable = latest.consumed_at is None and not latest.is_expired
+            if still_usable:
+                # Resend during cooldown: reuse the active challenge, no new email.
+                return LoginResult(
+                    otp_required=True,
+                    otp_id=str(latest.id),
+                    expires_in=_expires_in_seconds(latest.expires_at, now),
+                    resend_after=remaining,
+                )
+            raise TooManyRequestsError(f"Too many OTP requests. Try again in {remaining} seconds.")
 
     with transaction.atomic():
         challenge, code = create_otp_challenge(
@@ -79,12 +85,14 @@ def login_with_password(
             device_name=device_name,
             platform=platform,
             ip_address=ip_address,
+            cooldown_level=next_level,
         )
     send_otp_code(user=user, code=code)
     return LoginResult(
         otp_required=True,
         otp_id=str(challenge.id),
         expires_in=_expires_in_seconds(challenge.expires_at, now),
+        resend_after=_expires_in_seconds(challenge.cooldown_until, now),
     )
 
 

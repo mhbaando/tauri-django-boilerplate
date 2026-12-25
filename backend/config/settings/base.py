@@ -220,8 +220,12 @@ CACHES = {
 # Swap OTP_DELIVERY_CHANNEL / send_otp_code() when WhatsApp provider is decided.
 OTP_DELIVERY_CHANNEL = os.environ.get("OTP_DELIVERY_CHANNEL", "email")
 OTP_EXPIRY_MINUTES = int(os.environ.get("OTP_EXPIRY_MINUTES", "5"))
-OTP_MAX_ATTEMPTS = int(os.environ.get("OTP_MAX_ATTEMPTS", "5"))
-OTP_RESEND_COOLDOWN_SECONDS = int(os.environ.get("OTP_RESEND_COOLDOWN_SECONDS", "60"))
+OTP_MAX_ATTEMPTS = int(os.environ.get("OTP_MAX_ATTEMPTS", "2"))
+# Cooldown: level 1 = initial, level 2 = second, then second * factor^(level-2), capped.
+OTP_COOLDOWN_INITIAL_MINUTES = int(os.environ.get("OTP_COOLDOWN_INITIAL_MINUTES", "1"))
+OTP_COOLDOWN_SECOND_MINUTES = int(os.environ.get("OTP_COOLDOWN_SECOND_MINUTES", "5"))
+OTP_COOLDOWN_FACTOR = int(os.environ.get("OTP_COOLDOWN_FACTOR", "3"))
+OTP_COOLDOWN_MAX_MINUTES = int(os.environ.get("OTP_COOLDOWN_MAX_MINUTES", "300"))
 
 EMAIL_BACKEND = os.environ.get(
     "DJANGO_EMAIL_BACKEND",

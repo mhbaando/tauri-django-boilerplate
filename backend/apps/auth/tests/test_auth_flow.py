@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.auth.models import Device, OTPChallenge
+from apps.auth.services.otp import otp_cooldown_minutes
 
 PASSWORD = "Str0ng-Passw0rd!42"
 
@@ -83,6 +84,7 @@ def test_verify_otp_trusts_device_and_issues_device_bound_tokens(api_client, use
 
     challenge = OTPChallenge.objects.get(user=user, device_id="device-1")
     assert challenge.consumed_at is not None
+    assert challenge.verified_at is not None
 
 
 @pytest.mark.django_db
@@ -181,13 +183,13 @@ def test_otp_wrong_code_attempts_expiry_and_single_use(api_client, user, mailout
 
 
 @pytest.mark.django_db
-def test_otp_max_attempts_locks_challenge(api_client, user, mailoutbox):
+def test_otp_max_attempts_is_two_and_locks_challenge(api_client, user, mailoutbox):
     res = _login(api_client, email=user.email, device_id="device-1")
     otp_id = res.json()["data"]["otp_id"]
     code = _extract_otp(mailoutbox[-1])
     wrong_code = "000000" if code != "000000" else "111111"
 
-    for _ in range(4):
+    for _ in range(2):
         bad = api_client.post(
             "/api/v1/auth/otp/verify/",
             {"otp_id": otp_id, "code": wrong_code},
@@ -196,15 +198,9 @@ def test_otp_max_attempts_locks_challenge(api_client, user, mailoutbox):
         assert bad.status_code == 400
         assert bad.json()["Message"] == "Invalid OTP code."
 
-    fifth = api_client.post(
-        "/api/v1/auth/otp/verify/",
-        {"otp_id": otp_id, "code": wrong_code},
-        format="json",
-    )
-    assert fifth.status_code == 400
-    assert fifth.json()["Message"] == "Invalid OTP code."
     challenge = OTPChallenge.objects.get(pk=otp_id)
-    assert challenge.attempts == challenge.max_attempts
+    assert challenge.max_attempts == 2
+    assert challenge.attempts == 2
     assert challenge.consumed_at is not None
 
     locked = api_client.post(
@@ -214,6 +210,96 @@ def test_otp_max_attempts_locks_challenge(api_client, user, mailoutbox):
     )
     assert locked.status_code == 400
     assert locked.json()["Message"] == "Invalid or expired OTP."
+
+
+def test_otp_cooldown_schedule_is_exponential_and_capped_at_five_hours():
+    assert [otp_cooldown_minutes(level) for level in range(1, 8)] == [
+        1,
+        5,
+        15,
+        45,
+        135,
+        300,
+        300,
+    ]
+    assert otp_cooldown_minutes(20) == 300
+
+
+@pytest.mark.django_db
+def test_otp_cooldown_reuses_pending_and_escalates(api_client, user, mailoutbox):
+    first = _login(api_client, email=user.email, device_id="device-1")
+    assert first.status_code == 200
+    first_data = first.json()["data"]
+    assert first_data["otp_required"] is True
+    assert 55 <= first_data["resend_after"] <= 60
+    assert len(mailoutbox) == 1
+    challenge = OTPChallenge.objects.get(pk=first_data["otp_id"])
+    assert challenge.cooldown_level == 1
+
+    # Within cooldown: same challenge, no new email.
+    again = _login(api_client, email=user.email, device_id="device-1")
+    assert again.status_code == 200
+    again_data = again.json()["data"]
+    assert again_data["otp_id"] == first_data["otp_id"]
+    assert again_data["resend_after"] <= first_data["resend_after"]
+    assert len(mailoutbox) == 1
+
+    # After cooldown: new OTP at level 2 -> 5 minute cooldown.
+    OTPChallenge.objects.filter(pk=first_data["otp_id"]).update(
+        cooldown_until=timezone.now() - timedelta(seconds=1)
+    )
+    second = _login(api_client, email=user.email, device_id="device-1")
+    assert second.status_code == 200
+    second_data = second.json()["data"]
+    assert second_data["otp_id"] != first_data["otp_id"]
+    assert len(mailoutbox) == 2
+    second_challenge = OTPChallenge.objects.get(pk=second_data["otp_id"])
+    assert second_challenge.cooldown_level == 2
+    assert 295 <= second_data["resend_after"] <= 300
+
+    # After cooldown again: level 3 -> 15 minute cooldown.
+    OTPChallenge.objects.filter(pk=second_data["otp_id"]).update(
+        cooldown_until=timezone.now() - timedelta(seconds=1)
+    )
+    third = _login(api_client, email=user.email, device_id="device-1")
+    assert third.status_code == 200
+    third_data = third.json()["data"]
+    third_challenge = OTPChallenge.objects.get(pk=third_data["otp_id"])
+    assert third_challenge.cooldown_level == 3
+    assert 895 <= third_data["resend_after"] <= 900
+
+
+@pytest.mark.django_db
+def test_active_cooldown_with_locked_challenge_returns_429(api_client, user, mailoutbox):
+    res = _login(api_client, email=user.email, device_id="device-1")
+    otp_id = res.json()["data"]["otp_id"]
+    code = _extract_otp(mailoutbox[-1])
+    wrong_code = "000000" if code != "000000" else "111111"
+    for _ in range(2):
+        api_client.post(
+            "/api/v1/auth/otp/verify/",
+            {"otp_id": otp_id, "code": wrong_code},
+            format="json",
+        )
+    assert OTPChallenge.objects.get(pk=otp_id).consumed_at is not None
+
+    blocked = _login(api_client, email=user.email, device_id="device-1")
+    assert blocked.status_code == 429
+    body = blocked.json()
+    assert body["error"] is True
+    assert body["Message"].startswith("Too many OTP requests. Try again in ")
+    assert body["data"] == []
+    assert len(mailoutbox) == 1
+
+    # After cooldown passes, a new challenge is issued at level 2.
+    OTPChallenge.objects.filter(pk=otp_id).update(
+        cooldown_until=timezone.now() - timedelta(seconds=1)
+    )
+    retried = _login(api_client, email=user.email, device_id="device-1")
+    assert retried.status_code == 200
+    new_challenge = OTPChallenge.objects.get(pk=retried.json()["data"]["otp_id"])
+    assert new_challenge.cooldown_level == 2
+    assert len(mailoutbox) == 2
 
 
 @pytest.mark.django_db

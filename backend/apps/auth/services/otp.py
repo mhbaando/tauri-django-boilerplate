@@ -20,6 +20,20 @@ def generate_otp_code() -> str:
     return f"{secrets.randbelow(10**OTP_LENGTH):0{OTP_LENGTH}d}"
 
 
+def otp_cooldown_minutes(level: int) -> int:
+    """Exponential cooldown schedule: level 1 = initial (1m), level 2 = 5m,
+    then 15m, 45m, 135m, cap 300m (5h)."""
+    level = max(1, min(int(level), 20))
+    if level == 1:
+        return settings.OTP_COOLDOWN_INITIAL_MINUTES
+    minutes = settings.OTP_COOLDOWN_SECOND_MINUTES * (settings.OTP_COOLDOWN_FACTOR ** (level - 2))
+    return min(minutes, settings.OTP_COOLDOWN_MAX_MINUTES)
+
+
+def otp_cooldown_seconds(level: int) -> int:
+    return otp_cooldown_minutes(level) * 60
+
+
 def hash_otp_code(code: str) -> str:
     return make_password(code)
 
@@ -50,9 +64,11 @@ def create_otp_challenge(
     device_name: str = "",
     platform: str = "",
     ip_address: str | None = None,
+    cooldown_level: int = 1,
 ) -> tuple[OTPChallenge, str]:
     now = timezone.now()
     device_id = device_id.strip()
+    cooldown_level = max(1, min(int(cooldown_level), 20))
 
     # Only one active OTP per user + device.
     OTPChallenge.objects.filter(
@@ -70,6 +86,8 @@ def create_otp_challenge(
         code_hash=hash_otp_code(code),
         expires_at=now + timedelta(minutes=settings.OTP_EXPIRY_MINUTES),
         max_attempts=settings.OTP_MAX_ATTEMPTS,
+        cooldown_level=cooldown_level,
+        cooldown_until=now + timedelta(seconds=otp_cooldown_seconds(cooldown_level)),
         ip_address=ip_address or None,
     )
     return challenge, code
@@ -102,7 +120,8 @@ def verify_otp_challenge(
             else:
                 now = timezone.now()
                 challenge.consumed_at = now
-                challenge.save(update_fields=["consumed_at", "updated_at"])
+                challenge.verified_at = now
+                challenge.save(update_fields=["consumed_at", "verified_at", "updated_at"])
 
                 device = get_user_device_any(user=user, device_id=challenge.device_id)
                 if device is None:

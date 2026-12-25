@@ -8,6 +8,7 @@ from common.exceptions import (
     ConflictError,
     DomainError,
     NotFoundError,
+    TooManyRequestsError,
     ValidationError,
 )
 from common.responses import error_response
@@ -42,6 +43,8 @@ def api_exception_handler(exc, context):
     if isinstance(exc, DomainError):
         if isinstance(exc, AuthenticationError):
             status_code, default = status.HTTP_401_UNAUTHORIZED, "Authentication failed."
+        elif isinstance(exc, TooManyRequestsError):
+            status_code, default = status.HTTP_429_TOO_MANY_REQUESTS, "Too many requests."
         elif isinstance(exc, NotFoundError):
             status_code, default = status.HTTP_404_NOT_FOUND, "Not found."
         elif isinstance(exc, ConflictError):

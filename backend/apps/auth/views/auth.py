@@ -41,6 +41,7 @@ class LoginView(APIView):
                     "otp_required": True,
                     "otp_id": result.otp_id,
                     "expires_in": result.expires_in,
+                    "resend_after": result.resend_after,
                 }
             )
         return success_response(
