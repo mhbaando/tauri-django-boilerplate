@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { BrandMark } from "@/components/brand/logo";
 import { APP_NAME, APP_VERSION } from "@/lib/app-meta";
-import { getDeviceNetworkInfo, type DeviceNetworkInfo } from "@/lib/network";
+import { getDeviceInfo, type DeviceInfo } from "@/lib/device-info";
 import { detectDesktopPlatform, type DesktopPlatform } from "@/lib/platform";
 
 type ControlKind = "minimize" | "maximize" | "close";
@@ -111,17 +111,21 @@ function PlatformControls({
 export function TitleBar() {
   const [platform] = useState<DesktopPlatform>(() => detectDesktopPlatform());
   const [maximized, setMaximized] = useState(false);
-  const [network, setNetwork] = useState<DeviceNetworkInfo>({
+  const [device, setDevice] = useState<DeviceInfo>({
     ip: "Unavailable",
     mac: "Unavailable",
+    os: "Unavailable",
+    osVersion: "Unavailable",
+    appVersion: "Unavailable",
+    deviceName: "Boilerplate Desktop",
   });
 
   useEffect(() => {
     if (!isTauri()) return;
 
     let active = true;
-    void getDeviceNetworkInfo().then((info) => {
-      if (active) setNetwork(info);
+    void getDeviceInfo().then((info) => {
+      if (active) setDevice(info);
     });
 
     return () => {
@@ -198,7 +202,7 @@ export function TitleBar() {
               title="Device IP address"
             >
               <Network size={10} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-              <span className="truncate">{network.ip}</span>
+              <span className="truncate">{device.ip}</span>
             </span>
             <span aria-hidden="true" className="text-muted-foreground/40">
               |
@@ -208,7 +212,7 @@ export function TitleBar() {
               title="Device MAC address"
             >
               <Fingerprint size={10} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-              <span className="truncate">{network.mac}</span>
+              <span className="truncate">{device.mac}</span>
             </span>
           </div>
         </div>

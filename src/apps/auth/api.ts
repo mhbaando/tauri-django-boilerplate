@@ -9,6 +9,11 @@ export type LoginInput = {
   device_id: string;
   device_name?: string;
   platform?: string;
+  device_ip?: string | null;
+  mac_address?: string;
+  os?: string;
+  os_version?: string;
+  app_version?: string;
 };
 
 export type RefreshTokenInput = {

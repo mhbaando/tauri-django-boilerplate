@@ -3,6 +3,11 @@ export type AuthDevice = {
   device_id: string;
   device_name: string;
   platform: string;
+  os: string;
+  os_version: string;
+  app_version: string;
+  mac_address: string;
+  last_ip: string | null;
   last_used_at: string | null;
 };
 

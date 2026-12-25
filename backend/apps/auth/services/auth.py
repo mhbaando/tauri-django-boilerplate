@@ -58,11 +58,30 @@ def login_with_password(
     device_id: str,
     device_name: str = "",
     platform: str = "",
+    device_ip: str | None = None,
+    mac_address: str = "",
+    os: str = "",
+    os_version: str = "",
+    app_version: str = "",
     ip_address: str | None = None,
 ) -> LoginResult:
     """Step 1: verify password. Trusted device gets tokens; new device gets OTP."""
     normalized_email = email.strip().lower()
     device_id = device_id.strip()
+    device_metadata = {
+        "device_name": device_name.strip(),
+        "platform": platform.strip().lower(),
+        "mac_address": (
+            ""
+            if mac_address.strip().lower() in {"", "unavailable", "unknown", "n/a"}
+            else mac_address.strip().upper()
+        ),
+        "os": (os or platform).strip().lower(),
+        "os_version": os_version.strip(),
+        "app_version": app_version.strip(),
+    }
+    device_ip_address = device_ip.strip() if isinstance(device_ip, str) else None
+    device_ip_address = device_ip_address or None
 
     # Defense in depth: middleware blocks these for HTTP requests too.
     if is_ip_blocked(ip_address) or is_device_blocked(device_id):
@@ -163,12 +182,17 @@ def login_with_password(
     now = timezone.now()
     device = get_user_device(user=user, device_id=device_id)
     if device is not None:
-        device.last_used_at = now
         update_fields = ["last_used_at", "updated_at"]
-        if ip_address:
-            device.last_ip = ip_address
+        for field, value in device_metadata.items():
+            if value and getattr(device, field) != value:
+                setattr(device, field, value)
+                update_fields.append(field)
+        resolved_ip = device_ip_address or ip_address
+        if resolved_ip:
+            device.last_ip = resolved_ip
             update_fields.append("last_ip")
-        device.save(update_fields=update_fields)
+        device.last_used_at = now
+        device.save(update_fields=list(dict.fromkeys(update_fields)))
         tokens = issue_tokens_for_device(user=user, device=device)
         record_audit(
             action="auth.login.success",
@@ -189,6 +213,19 @@ def login_with_password(
             remaining = max(1, int((latest.cooldown_until - now).total_seconds()))
             still_usable = latest.consumed_at is None and not latest.is_expired
             if still_usable:
+                # Keep the pending challenge's device metadata fresh for verification.
+                challenge_update_fields: list[str] = []
+                for field, value in device_metadata.items():
+                    if value and getattr(latest, field) != value:
+                        setattr(latest, field, value)
+                        challenge_update_fields.append(field)
+                if device_ip_address and latest.ip_address != device_ip_address:
+                    latest.ip_address = device_ip_address
+                    challenge_update_fields.append("ip_address")
+                if challenge_update_fields:
+                    latest.save(
+                        update_fields=list(dict.fromkeys(challenge_update_fields + ["updated_at"]))
+                    )
                 # Resend during cooldown: reuse the active challenge, no new email.
                 record_audit(
                     action="auth.login.otp_challenge",
@@ -216,10 +253,14 @@ def login_with_password(
         challenge, code = create_otp_challenge(
             user=user,
             device_id=device_id,
-            device_name=device_name,
-            platform=platform,
-            ip_address=ip_address,
+            device_name=device_metadata["device_name"],
+            platform=device_metadata["platform"],
+            ip_address=device_ip_address or ip_address,
             cooldown_level=next_level,
+            mac_address=device_metadata["mac_address"],
+            os=device_metadata["os"],
+            os_version=device_metadata["os_version"],
+            app_version=device_metadata["app_version"],
         )
     send_otp_code(user=user, code=code)
     record_audit(

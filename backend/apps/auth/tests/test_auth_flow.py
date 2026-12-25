@@ -372,3 +372,83 @@ def test_soft_deleted_user_cannot_login(api_client, user, mailoutbox):
     assert res.status_code == 401
     assert res.json()["Message"] == "Invalid email or password."
     assert len(mailoutbox) == 0
+
+
+@pytest.mark.django_db
+def test_device_metadata_is_pinned_after_otp_verification(api_client, user, mailoutbox):
+    metadata = {
+        "device_name": "Laptop",
+        "platform": "macos",
+        "device_ip": "192.168.1.42",
+        "mac_address": "aa:bb:cc:dd:ee:ff",
+        "os": "macOS",
+        "os_version": "26.6.2",
+        "app_version": "0.1.0",
+    }
+    res = _login(api_client, email=user.email, device_id="device-meta", **metadata)
+    assert res.status_code == 200, res.data
+    challenge_data = res.json()["data"]
+    challenge = OTPChallenge.objects.get(pk=challenge_data["otp_id"])
+    assert challenge.ip_address == "192.168.1.42"
+    assert challenge.mac_address == "AA:BB:CC:DD:EE:FF"
+    assert challenge.os == "macos"
+    assert challenge.os_version == "26.6.2"
+    assert challenge.app_version == "0.1.0"
+
+    code = _extract_otp(mailoutbox[-1])
+    verify_res = api_client.post(
+        "/api/v1/auth/otp/verify/",
+        {"otp_id": challenge_data["otp_id"], "code": code},
+        format="json",
+    )
+    assert verify_res.status_code == 200, verify_res.data
+    device_data = verify_res.json()["data"]["device"]
+    assert device_data["device_id"] == "device-meta"
+    assert device_data["last_ip"] == "192.168.1.42"
+    assert device_data["mac_address"] == "AA:BB:CC:DD:EE:FF"
+    assert device_data["os"] == "macos"
+    assert device_data["os_version"] == "26.6.2"
+    assert device_data["app_version"] == "0.1.0"
+
+    device = Device.objects.get(user=user, device_id="device-meta")
+    assert device.device_name == "Laptop"
+    assert device.last_ip == "192.168.1.42"
+    assert device.mac_address == "AA:BB:CC:DD:EE:FF"
+    assert device.os == "macos"
+    assert device.os_version == "26.6.2"
+    assert device.app_version == "0.1.0"
+
+
+@pytest.mark.django_db
+def test_trusted_device_login_refreshes_pinned_metadata(api_client, user, mailoutbox):
+    _complete_otp_login(api_client, mailoutbox, user, "device-refresh")
+    sent_before = len(mailoutbox)
+
+    res = _login(
+        api_client,
+        email=user.email,
+        device_id="device-refresh",
+        device_name="Updated Laptop",
+        platform="linux",
+        device_ip="10.0.0.7",
+        mac_address="11:22:33:44:55:66",
+        os="linux",
+        os_version="6.8.0",
+        app_version="0.1.1",
+    )
+    assert res.status_code == 200, res.data
+    assert len(mailoutbox) == sent_before
+    data = res.json()["data"]
+    assert data["otp_required"] is False
+    assert data["device"]["last_ip"] == "10.0.0.7"
+    assert data["device"]["mac_address"] == "11:22:33:44:55:66"
+    assert data["device"]["os"] == "linux"
+    assert data["device"]["os_version"] == "6.8.0"
+    assert data["device"]["app_version"] == "0.1.1"
+
+    device = Device.objects.get(user=user, device_id="device-refresh")
+    assert device.last_ip == "10.0.0.7"
+    assert device.mac_address == "11:22:33:44:55:66"
+    assert device.os == "linux"
+    assert device.os_version == "6.8.0"
+    assert device.app_version == "0.1.1"

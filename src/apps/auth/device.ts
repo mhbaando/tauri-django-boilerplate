@@ -1,3 +1,5 @@
+import { APP_VERSION } from "@/lib/app-meta";
+
 const DEVICE_ID_STORAGE_KEY = "boilerplate-device-id";
 
 function createDeviceId(): string {
@@ -26,9 +28,12 @@ function detectPlatform(): string {
 }
 
 export function getDeviceMetadata() {
+  const platform = detectPlatform();
   return {
     device_id: getDeviceId(),
     device_name: "Boilerplate Desktop",
-    platform: detectPlatform(),
+    platform,
+    os: platform,
+    app_version: APP_VERSION,
   };
 }

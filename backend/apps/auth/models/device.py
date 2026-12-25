@@ -15,6 +15,10 @@ class Device(BaseModel):
     device_id = models.CharField(max_length=128)
     device_name = models.CharField(max_length=150, blank=True, default="")
     platform = models.CharField(max_length=50, blank=True, default="")
+    mac_address = models.CharField(max_length=64, blank=True, default="")
+    os = models.CharField(max_length=50, blank=True, default="")
+    os_version = models.CharField(max_length=64, blank=True, default="")
+    app_version = models.CharField(max_length=32, blank=True, default="")
     last_used_at = models.DateTimeField(null=True, blank=True)
     last_ip = models.GenericIPAddressField(null=True, blank=True)
 

@@ -66,6 +66,10 @@ def create_otp_challenge(
     platform: str = "",
     ip_address: str | None = None,
     cooldown_level: int = 1,
+    mac_address: str = "",
+    os: str = "",
+    os_version: str = "",
+    app_version: str = "",
 ) -> tuple[OTPChallenge, str]:
     now = timezone.now()
     device_id = device_id.strip()
@@ -84,6 +88,10 @@ def create_otp_challenge(
         device_id=device_id,
         device_name=device_name.strip(),
         platform=platform.strip(),
+        mac_address=mac_address.strip().upper(),
+        os=os.strip().lower(),
+        os_version=os_version.strip(),
+        app_version=app_version.strip(),
         code_hash=hash_otp_code(code),
         expires_at=now + timedelta(minutes=settings.OTP_EXPIRY_MINUTES),
         max_attempts=settings.OTP_MAX_ATTEMPTS,
@@ -127,14 +135,19 @@ def verify_otp_challenge(
                 challenge.save(update_fields=["consumed_at", "verified_at", "updated_at"])
 
                 device = get_user_device_any(user=user, device_id=challenge.device_id)
+                resolved_ip = challenge.ip_address or ip_address
                 if device is None:
                     device = Device.objects.create(
                         user=user,
                         device_id=challenge.device_id,
                         device_name=challenge.device_name,
                         platform=challenge.platform,
+                        mac_address=challenge.mac_address,
+                        os=challenge.os,
+                        os_version=challenge.os_version,
+                        app_version=challenge.app_version,
                         last_used_at=now,
-                        last_ip=ip_address or challenge.ip_address or None,
+                        last_ip=resolved_ip or None,
                         created_by=user,
                         updated_by=user,
                     )
@@ -142,17 +155,21 @@ def verify_otp_challenge(
                     if device.is_deleted:
                         device.restore()
                     update_fields: list[str] = []
-                    if challenge.device_name and challenge.device_name != device.device_name:
-                        device.device_name = challenge.device_name
-                        update_fields.append("device_name")
-                    if challenge.platform and challenge.platform != device.platform:
-                        device.platform = challenge.platform
-                        update_fields.append("platform")
+                    for field, value in (
+                        ("device_name", challenge.device_name),
+                        ("platform", challenge.platform),
+                        ("mac_address", challenge.mac_address),
+                        ("os", challenge.os),
+                        ("os_version", challenge.os_version),
+                        ("app_version", challenge.app_version),
+                    ):
+                        if value and getattr(device, field) != value:
+                            setattr(device, field, value)
+                            update_fields.append(field)
                     device.last_used_at = now
                     update_fields.append("last_used_at")
-                    ip = ip_address or challenge.ip_address
-                    if ip:
-                        device.last_ip = ip
+                    if resolved_ip:
+                        device.last_ip = resolved_ip
                         update_fields.append("last_ip")
                     device.updated_by = user
                     update_fields.extend(["updated_by", "updated_at"])

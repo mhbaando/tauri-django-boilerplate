@@ -1,5 +1,6 @@
 pub mod api;
 mod commands;
+mod device;
 
 use api::ApiClient;
 use tauri::{Manager, webview::PageLoadEvent};
@@ -34,7 +35,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            commands::system::network_info,
+            commands::system::device_info,
             commands::auth::auth_login,
             commands::auth::auth_verify_otp,
             commands::auth::auth_refresh_token,
