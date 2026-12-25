@@ -2,12 +2,25 @@ pub mod api;
 pub mod auth;
 mod commands;
 mod device;
+pub mod realtime;
 
 use std::time::Duration;
 
 use api::ApiClient;
 use auth::AuthSession;
-use tauri::{Manager, webview::PageLoadEvent};
+use realtime::RealtimeManager;
+use tauri::{AppHandle, Manager, webview::PageLoadEvent};
+
+/// Start the authenticated background WebSocket client using the shared session.
+pub fn start_realtime(app: &AppHandle) {
+    let session = app.state::<AuthSession>().inner().clone();
+    app.state::<RealtimeManager>().start(app.clone(), session);
+}
+
+/// Stop the background WebSocket client and notify listeners.
+pub fn stop_realtime(app: &AppHandle) {
+    app.state::<RealtimeManager>().stop(app);
+}
 
 /// Idempotently reveal the main window and dismiss the splashscreen.
 pub(crate) fn reveal_main_window(app: &tauri::AppHandle) {
@@ -27,6 +40,7 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             app.manage(AuthSession::new(ApiClient::public()?));
+            app.manage(RealtimeManager::new());
 
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -54,6 +68,9 @@ pub fn run() {
             commands::system::set_device_id,
             commands::bootstrap::app_bootstrap,
             commands::bootstrap::app_ready,
+            commands::realtime::permissions_me,
+            commands::realtime::realtime_connect,
+            commands::realtime::realtime_disconnect,
             commands::auth::auth_login,
             commands::auth::auth_verify_otp,
             commands::auth::auth_refresh_token,

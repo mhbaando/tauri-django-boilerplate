@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { useRealtime, type RealtimeStatus } from "@/apps/realtime";
 import { usePageTitle } from "@/hooks/use-page-title";
 
 const palette = [
@@ -22,6 +23,95 @@ const palette = [
   { name: "Danger", light: "#B4481F", dark: "#F08A5D" },
   { name: "Amber", light: "#F2B632", dark: "#F2B632" },
 ];
+
+const realtimeStatusLabel: Record<RealtimeStatus, string> = {
+  connecting: "Connecting",
+  authenticated: "Live",
+  disconnected: "Reconnecting",
+  blocked: "Blocked",
+  unauthenticated: "Signed out",
+};
+
+function LiveSecurityCard() {
+  const { status, permissions, groups, version, refreshPermissions } = useRealtime();
+
+  return (
+    <Card className="col-span-12 rounded-[8px] md:col-span-5">
+      <CardHeader>
+        <CardTitle className="text-base font-semibold">Live security</CardTitle>
+        <CardDescription>
+          Permissions and device blocking update over the Rust WebSocket channel.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/50 px-3 py-2.5">
+          <div className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className={`size-2 rounded-full ${
+                status === "authenticated"
+                  ? "bg-primary"
+                  : status === "blocked"
+                    ? "bg-destructive"
+                    : "bg-muted-foreground"
+              }`}
+            />
+            <span className="text-xs font-medium">Realtime channel</span>
+          </div>
+          <Badge
+            variant={status === "authenticated" ? "default" : "outline"}
+            className="font-mono text-[10px]"
+          >
+            {realtimeStatusLabel[status]}
+          </Badge>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-muted-foreground">Permissions version</span>
+            <span className="font-mono text-foreground">{version ?? "—"}</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {permissions.length > 0 ? (
+              permissions.slice(0, 12).map((permission) => (
+                <Badge
+                  key={permission}
+                  variant="outline"
+                  className="font-mono text-[10px]"
+                >
+                  {permission}
+                </Badge>
+              ))
+            ) : (
+              <p className="text-xs text-muted-foreground">No effective permissions loaded.</p>
+            )}
+            {permissions.length > 12 && (
+              <Badge variant="secondary" className="font-mono text-[10px]">
+                +{permissions.length - 12} more
+              </Badge>
+            )}
+          </div>
+          {groups.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Groups: <span className="text-foreground">{groups.join(", ")}</span>
+            </p>
+          )}
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 rounded-[8px] text-xs"
+          onClick={() => void refreshPermissions()}
+          disabled={status === "unauthenticated"}
+        >
+          Refresh permissions
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function DashboardPage() {
   usePageTitle("Home");
@@ -176,31 +266,7 @@ export function DashboardPage() {
         </CardContent>
       </Card>
 
-      <Card className="col-span-12 rounded-[8px] md:col-span-5">
-        <CardHeader>
-          <CardTitle className="text-base font-semibold">Next steps</CardTitle>
-          <CardDescription>Wired in later increments.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {[
-            ["Backend sidecar", "Spawn Django, health check, runtime port."],
-            ["Password recovery", "Connect the reset screen to a Django endpoint."],
-            ["Realtime", "Security and permission channels over WebSockets."],
-          ].map(([title, description], index) => (
-            <div key={title} className="flex gap-3">
-              <div className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-background font-mono text-[10px] text-muted-foreground">
-                {index + 1}
-              </div>
-              <div>
-                <p className="text-xs font-semibold">{title}</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
-                  {description}
-                </p>
-              </div>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      <LiveSecurityCard />
     </div>
   );
 }

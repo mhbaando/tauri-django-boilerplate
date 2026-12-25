@@ -11,10 +11,17 @@ pub struct BootResponse {
 
 /// Splash bootstrap: resolves blocked / unauthenticated / authenticated state.
 #[tauri::command]
-pub async fn app_bootstrap(session: State<'_, AuthSession>) -> Result<BootResponse, ApiError> {
-    Ok(BootResponse {
-        status: session.bootstrap().await,
-    })
+pub async fn app_bootstrap(
+    app: AppHandle,
+    session: State<'_, AuthSession>,
+) -> Result<BootResponse, ApiError> {
+    let status = session.bootstrap().await;
+    if matches!(status, BootStatus::Authenticated) {
+        crate::start_realtime(&app);
+    } else {
+        crate::stop_realtime(&app);
+    }
+    Ok(BootResponse { status })
 }
 
 /// Frontend calls this after rendering the resolved screen; reveals main + closes splash.

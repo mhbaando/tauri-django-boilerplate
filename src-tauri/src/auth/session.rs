@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
@@ -41,18 +42,19 @@ pub enum BootStatus {
 /// Owns secure token lifecycle and creates device-bound private clients.
 /// Tokens live only in the OS credential store; every request gets fresh
 /// device fingerprint headers from the central `ApiClient`.
+#[derive(Clone)]
 pub struct AuthSession {
     client: ApiClient,
-    store: SecureTokenStore,
-    refresh_lock: Mutex<()>,
+    store: Arc<SecureTokenStore>,
+    refresh_lock: Arc<Mutex<()>>,
 }
 
 impl AuthSession {
     pub fn new(client: ApiClient) -> Self {
         Self {
             client,
-            store: SecureTokenStore::new(),
-            refresh_lock: Mutex::new(()),
+            store: Arc::new(SecureTokenStore::new()),
+            refresh_lock: Arc::new(Mutex::new(())),
         }
     }
 

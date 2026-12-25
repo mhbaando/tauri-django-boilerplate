@@ -133,3 +133,12 @@ scripts/build-sidecar.sh
 4. Frontend sets initial URL to `/blocked`, `/login`, or `/` before loading/rendering the router, then calls `app_ready`.
 5. `app_ready` idempotently closes splash, shows/focuses main; Rust has a 20s safety timeout on main page load so a frontend failure cannot leave the splash stuck forever.
 6. `/blocked` background-polls bootstrap every 15s and on focus/visibility; auth 403 Access denied redirects there.
+
+
+## Realtime WebSocket client
+
+- `src-tauri/src/realtime.rs`: background `tokio-tungstenite` client connects to `{ws|wss}://<api-host>/ws/security/` with `Origin: http://localhost`, sends `{"type":"authenticate","token":<access>,"device_id":...}` as first message, answers server pings, sends heartbeat pings every 25s, reconnects with exponential backoff (2s → 30s), and retries blocked sockets after 30s.
+- Emits Tauri events: `security-blocked` `{scope, message}`, `permissions-updated` `{version, permissions}`, `realtime-status` `{state, detail?}` (`connecting|authenticated|disconnected|blocked|unauthenticated`).
+- `RealtimeManager` is managed state; starts on `auth_login` trusted success, `auth_verify_otp`, and authenticated `app_bootstrap`; stops on `auth_logout` / non-authenticated bootstrap. `realtime_connect` / `realtime_disconnect` commands allow explicit control.
+- `permissions_me` command calls private `GET /api/v1/permissions/me/` through `AuthSession` (auto token refresh + device headers) and returns `{version, permissions, groups}`.
+- Frontend `src/apps/realtime/realtime-context.tsx` mounts `RealtimeProvider` at the root, listens to Tauri events, navigates to `/blocked` on `security-blocked`, updates live permission badges/version in the dashboard and a sidebar live/offline indicator.

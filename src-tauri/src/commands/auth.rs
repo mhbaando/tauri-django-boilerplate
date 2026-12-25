@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::api::ApiError;
 use crate::auth::AuthSession;
@@ -135,6 +135,7 @@ pub struct PasswordResetConfirmResponse {
 /// from the response before it reaches the frontend.
 #[tauri::command]
 pub async fn auth_login(
+    app: AppHandle,
     session: State<'_, AuthSession>,
     input: LoginInput,
 ) -> Result<LoginResponse, ApiError> {
@@ -172,6 +173,7 @@ pub async fn auth_login(
 
     if let (Some(access), Some(refresh)) = (response.access.take(), response.refresh.take()) {
         session.save_tokens(&access, &refresh).await?;
+        crate::start_realtime(&app);
     }
 
     Ok(response)
@@ -181,6 +183,7 @@ pub async fn auth_login(
 /// and return only the trusted device metadata to the frontend.
 #[tauri::command]
 pub async fn auth_verify_otp(
+    app: AppHandle,
     session: State<'_, AuthSession>,
     input: VerifyOtpInput,
 ) -> Result<PublicSessionResponse, ApiError> {
@@ -191,6 +194,7 @@ pub async fn auth_verify_otp(
     session
         .save_tokens(&response.access, &response.refresh)
         .await?;
+    crate::start_realtime(&app);
     Ok(PublicSessionResponse {
         otp_required: response.otp_required,
         device: response.device,
@@ -208,8 +212,12 @@ pub async fn auth_refresh_token(
 
 /// Local logout: delete stored tokens for this device without touching device info.
 #[tauri::command]
-pub async fn auth_logout(session: State<'_, AuthSession>) -> Result<LogoutResponse, ApiError> {
+pub async fn auth_logout(
+    app: AppHandle,
+    session: State<'_, AuthSession>,
+) -> Result<LogoutResponse, ApiError> {
     session.logout().await?;
+    crate::stop_realtime(&app);
     Ok(LogoutResponse { logged_out: true })
 }
 

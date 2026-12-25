@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { logout } from "@/apps/auth/api";
+import { useRealtime } from "@/apps/realtime";
 import {
   clearPendingOtp,
   clearPendingPassword,
@@ -68,6 +69,7 @@ function NavButton({ label, icon: Icon, active = false }: NavItem) {
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const { status: realtimeStatus } = useRealtime();
 
   const lockWorkspace = async () => {
     try {
@@ -139,7 +141,19 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
         <div className="border-t border-sidebar-border p-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground">Desktop shell</span>
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span
+                aria-hidden="true"
+                className={`size-1.5 rounded-full ${
+                  realtimeStatus === "authenticated"
+                    ? "bg-primary"
+                    : realtimeStatus === "blocked"
+                      ? "bg-destructive"
+                      : "bg-muted-foreground"
+                }`}
+              />
+              {realtimeStatus === "authenticated" ? "Live" : "Offline"}
+            </span>
             <Badge variant="outline" className="font-mono text-[10px]">
               v0.1.0
             </Badge>

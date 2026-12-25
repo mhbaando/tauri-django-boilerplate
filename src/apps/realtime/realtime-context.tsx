@@ -1,0 +1,127 @@
+import { useNavigate } from "@tanstack/react-router";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+
+import { hasSession } from "@/apps/auth/session";
+import { isTauriRuntime } from "@/lib/tauri-command";
+import { toastError } from "@/lib/toast";
+
+import {
+  fetchPermissionsSnapshot,
+  startRealtime,
+  type PermissionsUpdatedPayload,
+  type RealtimeStatus,
+  type RealtimeStatusPayload,
+  type SecurityBlockedPayload,
+} from "./api";
+
+type RealtimeContextValue = {
+  status: RealtimeStatus;
+  permissions: string[];
+  groups: string[];
+  version: number | null;
+  refreshPermissions: () => Promise<void>;
+};
+
+const RealtimeContext = createContext<RealtimeContextValue | null>(null);
+
+export function RealtimeProvider({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const [status, setStatus] = useState<RealtimeStatus>(
+    hasSession() ? "connecting" : "unauthenticated",
+  );
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [groups, setGroups] = useState<string[]>([]);
+  const [version, setVersion] = useState<number | null>(null);
+
+  const refreshPermissions = useCallback(async () => {
+    if (!isTauriRuntime() || !hasSession()) return;
+    try {
+      const snapshot = await fetchPermissionsSnapshot();
+      if (!snapshot) return;
+      setPermissions(snapshot.permissions);
+      setGroups(snapshot.groups ?? []);
+      setVersion(snapshot.version);
+    } catch {
+      // Auth failures are handled by the command/session flow; keep last snapshot.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+
+    let active = true;
+    let unlisteners: UnlistenFn[] = [];
+
+    const setup = async () => {
+      const unlistenBlocked = await listen<SecurityBlockedPayload>(
+        "security-blocked",
+        (event) => {
+          if (!active) return;
+          setStatus("blocked");
+          toastError(
+            "Access blocked",
+            event.payload.message || "This device is blocked from accessing the workspace.",
+          );
+          void navigate({ to: "/blocked", replace: true });
+        },
+      );
+      const unlistenPermissions = await listen<PermissionsUpdatedPayload>(
+        "permissions-updated",
+        (event) => {
+          if (!active) return;
+          setPermissions(event.payload.permissions ?? []);
+          setVersion(typeof event.payload.version === "number" ? event.payload.version : null);
+        },
+      );
+      const unlistenStatus = await listen<RealtimeStatusPayload>("realtime-status", (event) => {
+        if (!active) return;
+        setStatus(event.payload.state);
+        if (event.payload.state === "authenticated") {
+          void refreshPermissions();
+        } else if (event.payload.state === "unauthenticated") {
+          setPermissions([]);
+          setGroups([]);
+          setVersion(null);
+        }
+      });
+
+      if (!active) {
+        unlistenBlocked();
+        unlistenPermissions();
+        unlistenStatus();
+        return;
+      }
+
+      unlisteners = [unlistenBlocked, unlistenPermissions, unlistenStatus];
+      if (hasSession()) {
+        await startRealtime();
+        void refreshPermissions();
+      }
+    };
+
+    void setup();
+
+    return () => {
+      active = false;
+      for (const unlisten of unlisteners) unlisten();
+    };
+  }, [navigate, refreshPermissions]);
+
+  return (
+    <RealtimeContext.Provider
+      value={{ status, permissions, groups, version, refreshPermissions }}
+    >
+      {children}
+    </RealtimeContext.Provider>
+  );
+}
+
+export function useRealtime(): RealtimeContextValue {
+  const context = useContext(RealtimeContext);
+  if (!context) {
+    throw new Error("useRealtime must be used within RealtimeProvider.");
+  }
+  return context;
+}

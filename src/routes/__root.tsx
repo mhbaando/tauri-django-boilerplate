@@ -1,6 +1,7 @@
 import { Link, Outlet, createRootRoute } from "@tanstack/react-router";
 import { Compass } from "lucide-react";
 
+import { RealtimeProvider } from "@/apps/realtime";
 import { TitleBar } from "@/components/layout/title-bar";
 import { Toaster } from "@/components/ui/sonner";
 import { Button } from "@/components/ui/button";
@@ -12,13 +13,15 @@ export const Route = createRootRoute({
 
 function RootRoute() {
   return (
-    <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-background text-foreground">
-      <TitleBar />
-      <div className="min-h-0 flex-1 overflow-hidden">
-        <Outlet />
+    <RealtimeProvider>
+      <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-background text-foreground">
+        <TitleBar />
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <Outlet />
+        </div>
+        <Toaster />
       </div>
-      <Toaster />
-    </div>
+    </RealtimeProvider>
   );
 }
 
