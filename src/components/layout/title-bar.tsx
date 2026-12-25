@@ -1,11 +1,11 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Copy, Minus, Square, X } from "lucide-react";
+import { Copy, Fingerprint, Minus, Network, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
 
 import { BrandMark } from "@/components/brand/logo";
 import { APP_NAME, APP_VERSION } from "@/lib/app-meta";
+import { getDeviceNetworkInfo, type DeviceNetworkInfo } from "@/lib/network";
 import { detectDesktopPlatform, type DesktopPlatform } from "@/lib/platform";
 
 type ControlKind = "minimize" | "maximize" | "close";
@@ -17,72 +17,17 @@ function windowControl(action: (window: ReturnType<typeof getCurrentWindow>) => 
   });
 }
 
-function ControlIcon({
-  kind,
-  maximized,
-  compact = false,
-}: {
-  kind: ControlKind | "restore";
-  maximized: boolean;
-  compact?: boolean;
-}) {
-  if (kind === "minimize") {
-    return <Minus size={compact ? 9 : 15} strokeWidth={compact ? 2 : 1.75} aria-hidden="true" />;
-  }
+function ControlIcon({ kind, maximized }: { kind: ControlKind | "restore"; maximized: boolean }) {
+  if (kind === "minimize") return <Minus size={14} strokeWidth={1.75} aria-hidden="true" />;
   if (kind === "maximize") {
     return maximized ? (
-      <Copy size={compact ? 8 : 12} strokeWidth={compact ? 2 : 1.75} aria-hidden="true" />
+      <Copy size={12} strokeWidth={1.75} aria-hidden="true" />
     ) : (
-      <Square size={compact ? 8 : 11} strokeWidth={compact ? 2 : 1.75} aria-hidden="true" />
+      <Square size={11} strokeWidth={1.75} aria-hidden="true" />
     );
   }
-  if (kind === "restore") {
-    return <Copy size={compact ? 8 : 12} strokeWidth={compact ? 2 : 1.75} aria-hidden="true" />;
-  }
-  return <X size={compact ? 9 : 16} strokeWidth={compact ? 2 : 1.75} aria-hidden="true" />;
-}
-
-function MacControl({
-  kind,
-  maximized,
-  onAction,
-}: {
-  kind: ControlKind;
-  maximized: boolean;
-  onAction: () => void;
-}) {
-  const color =
-    kind === "close"
-      ? "bg-[#FF5F57] hover:bg-[#FF5F57]"
-      : kind === "minimize"
-        ? "bg-[#FEBC2E] hover:bg-[#FEBC2E]"
-        : "bg-[#28C840] hover:bg-[#28C840]";
-  const label =
-    kind === "close"
-      ? "Close window"
-      : kind === "minimize"
-        ? "Minimize window"
-        : maximized
-          ? "Restore window"
-          : "Maximize window";
-
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onAction}
-      className="group flex size-8 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-    >
-      <span
-        className={`flex size-3 items-center justify-center rounded-full border border-black/10 ${color}`}
-      >
-        <span className="text-[#17212B]/70 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-          <ControlIcon kind={kind} maximized={maximized} compact />
-        </span>
-      </span>
-    </button>
-  );
+  if (kind === "restore") return <Copy size={12} strokeWidth={1.75} aria-hidden="true" />;
+  return <X size={15} strokeWidth={1.75} aria-hidden="true" />;
 }
 
 function PlatformControls({
@@ -98,48 +43,55 @@ function PlatformControls({
   onToggleMaximize: () => void;
   onClose: () => void;
 }) {
-  if (platform === "macos") {
-    return (
-      <div className="flex items-center gap-0.5 pr-2">
-        <MacControl kind="close" maximized={maximized} onAction={onClose} />
-        <MacControl kind="minimize" maximized={maximized} onAction={onMinimize} />
-        <MacControl kind="maximize" maximized={maximized} onAction={onToggleMaximize} />
-      </div>
-    );
-  }
-
   const buttonClass =
-    platform === "linux"
-      ? "flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-      : "flex h-10 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60";
+    platform === "macos"
+      ? "flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+      : platform === "linux"
+        ? "flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        : "flex h-12 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60";
   const closeClass =
-    platform === "linux"
-      ? "flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-      : "flex h-10 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60";
+    platform === "macos"
+      ? "flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[#FF5F57] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+      : platform === "linux"
+        ? "flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        : "flex h-12 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60";
 
-  const controls: { kind: ControlKind; icon: ReactNode; onClick: () => void; label: string }[] = [
+  const controls: {
+    kind: ControlKind;
+    label: string;
+    icon: React.ReactNode;
+    onClick: () => void;
+  }[] = [
     {
       kind: "minimize",
+      label: "Minimize window",
       icon: <ControlIcon kind="minimize" maximized={maximized} />,
       onClick: onMinimize,
-      label: "Minimize window",
     },
     {
       kind: "maximize",
+      label: maximized ? "Restore window" : "Maximize window",
       icon: <ControlIcon kind={maximized ? "restore" : "maximize"} maximized={maximized} />,
       onClick: onToggleMaximize,
-      label: maximized ? "Restore window" : "Maximize window",
     },
     {
       kind: "close",
+      label: "Close window",
       icon: <ControlIcon kind="close" maximized={maximized} />,
       onClick: onClose,
-      label: "Close window",
     },
   ];
 
   return (
-    <div className={`flex items-center ${platform === "linux" ? "gap-1 pr-2" : ""}`}>
+    <div
+      className={
+        platform === "macos"
+          ? "flex items-center gap-0.5 pr-2"
+          : platform === "linux"
+            ? "flex items-center gap-1 pr-2"
+            : "flex items-center"
+      }
+    >
       {controls.map((control) => (
         <button
           key={control.kind}
@@ -159,6 +111,23 @@ function PlatformControls({
 export function TitleBar() {
   const [platform] = useState<DesktopPlatform>(() => detectDesktopPlatform());
   const [maximized, setMaximized] = useState(false);
+  const [network, setNetwork] = useState<DeviceNetworkInfo>({
+    ip: "Unavailable",
+    mac: "Unavailable",
+  });
+
+  useEffect(() => {
+    if (!isTauri()) return;
+
+    let active = true;
+    void getDeviceNetworkInfo().then((info) => {
+      if (active) setNetwork(info);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -211,16 +180,38 @@ export function TitleBar() {
     <header
       data-platform={platform}
       data-tauri-drag-region="deep"
-      className="flex h-10 shrink-0 items-center justify-between border-b border-border bg-card text-card-foreground select-none"
+      className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-card text-card-foreground select-none"
     >
-      <div className="flex min-w-0 items-center gap-2 px-3">
-        <BrandMark className="size-[18px] shrink-0" />
-        <span className="truncate font-heading text-[13px] leading-none font-bold tracking-[-0.01em] text-foreground">
-          {APP_NAME}
-        </span>
-        <span className="shrink-0 rounded-[4px] border border-border bg-background/60 px-1.5 py-0.5 font-mono text-[9px] leading-none text-muted-foreground">
-          v{APP_VERSION}
-        </span>
+      <div className="flex min-w-0 items-center gap-2.5 px-3">
+        <BrandMark className="size-6 shrink-0" />
+        <div className="flex min-w-0 flex-col justify-center gap-1 leading-none">
+          <span className="truncate font-heading text-[13px] font-bold tracking-[-0.01em] text-foreground">
+            {APP_NAME}
+          </span>
+          <div className="flex min-w-0 items-center gap-1.5 font-mono text-[9px] leading-none text-muted-foreground">
+            <span className="shrink-0">v{APP_VERSION}</span>
+            <span aria-hidden="true" className="text-muted-foreground/40">
+              |
+            </span>
+            <span
+              className="inline-flex min-w-0 items-center gap-1"
+              title="Device IP address"
+            >
+              <Network size={10} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span className="truncate">{network.ip}</span>
+            </span>
+            <span aria-hidden="true" className="text-muted-foreground/40">
+              |
+            </span>
+            <span
+              className="inline-flex min-w-0 items-center gap-1"
+              title="Device MAC address"
+            >
+              <Fingerprint size={10} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span className="truncate">{network.mac}</span>
+            </span>
+          </div>
+        </div>
       </div>
 
       <PlatformControls

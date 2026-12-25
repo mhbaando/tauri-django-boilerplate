@@ -1,4 +1,26 @@
-use tauri::{webview::PageLoadEvent, Manager};
+use serde::Serialize;
+use tauri::{Manager, webview::PageLoadEvent};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NetworkInfo {
+    ip: String,
+    mac: String,
+}
+
+#[tauri::command]
+fn network_info() -> NetworkInfo {
+    let ip = local_ip_address::local_ip()
+        .map(|address| address.to_string())
+        .unwrap_or_else(|_| "Unavailable".to_string());
+    let mac = mac_address::get_mac_address()
+        .ok()
+        .flatten()
+        .map(|address| address.to_string().to_uppercase())
+        .unwrap_or_else(|| "Unavailable".to_string());
+
+    NetworkInfo { ip, mac }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -27,6 +49,7 @@ pub fn run() {
                 }
             }
         })
+        .invoke_handler(tauri::generate_handler![network_info])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
 }
