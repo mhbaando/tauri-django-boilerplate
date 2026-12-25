@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useRouterState } from "@tanstack/react-router";
-import { Clock, Copy, Fingerprint, Minus, Network, Square, X } from "lucide-react";
+import { Copy, Fingerprint, Minus, Network, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -177,19 +177,50 @@ function CurrentTime() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const time = now.toLocaleTimeString(undefined, {
+  const timeParts = new Intl.DateTimeFormat(undefined, {
     hour: "2-digit",
     minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+  const hour = timeParts.find((part) => part.type === "hour")?.value ?? "";
+  const minute = timeParts.find((part) => part.type === "minute")?.value ?? "";
+  const date = now.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "2-digit",
   });
+  const colonVisible = now.getSeconds() % 2 === 0;
 
   return (
     <time
       dateTime={now.toISOString()}
-      aria-label="Current time"
-      className="pointer-events-none absolute top-1/2 left-1/2 z-10 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full border border-border/65 bg-card/65 px-3 py-1.5 font-mono text-[15px] leading-none font-semibold tracking-[0.02em] text-primary tabular-nums shadow-sm backdrop-blur-sm select-none"
+      aria-label={`Current time ${hour}:${minute}, ${date}`}
+      title={now.toLocaleString(undefined, { dateStyle: "full", timeStyle: "medium" })}
+      className="pointer-events-none absolute top-1/2 left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 select-none"
     >
-      <Clock size={12} strokeWidth={1.75} className="text-primary/75" aria-hidden="true" />
-      {time}
+      <span className="hidden items-center gap-1.5 sm:flex">
+        <span
+          aria-hidden="true"
+          className="size-1.5 rounded-full bg-primary/80 shadow-[0_0_0_3px_color-mix(in_oklch,var(--primary)_12%,transparent)]"
+        />
+        <span className="font-mono text-[9px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+          {date}
+        </span>
+        <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-border/70" />
+      </span>
+      <span className="flex items-baseline gap-px font-mono text-[17px] leading-none font-semibold tracking-[-0.02em] text-primary tabular-nums">
+        {hour}
+        <span
+          aria-hidden="true"
+          className={cn(
+            "transition-opacity duration-500",
+            colonVisible ? "opacity-90" : "opacity-30",
+          )}
+        >
+          :
+        </span>
+        {minute}
+      </span>
     </time>
   );
 }
