@@ -149,8 +149,8 @@ function PlatformControls({
             className={cn(
               "flex items-center justify-center text-muted-foreground transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-95",
               platform === "linux"
-                ? "size-7 rounded-[7px] hover:bg-muted hover:text-foreground"
-                : "size-8 rounded-[7px] hover:bg-muted/80 hover:text-foreground",
+                ? "size-8 rounded-[8px] hover:bg-muted hover:text-foreground"
+                : "size-9 rounded-[8px] hover:bg-muted/80 hover:text-foreground",
               isClose &&
                 (platform === "windows"
                   ? "hover:bg-[#E81123] hover:text-white focus-visible:bg-[#E81123] focus-visible:text-white"
@@ -244,7 +244,7 @@ export function TitleBar() {
         if ((event.target as HTMLElement).closest("button")) return;
         void handleToggleMaximize();
       }}
-      className="relative flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border/75 bg-[linear-gradient(95deg,color-mix(in_oklch,var(--card)_94%,var(--primary)_6%),var(--card)_50%,color-mix(in_oklch,var(--card)_96%,var(--accent)_4%))] px-3 text-card-foreground shadow-[0_1px_2px_rgba(16,23,31,0.04)] select-none"
+      className="relative flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-border/75 bg-[linear-gradient(95deg,color-mix(in_oklch,var(--card)_94%,var(--primary)_6%),var(--card)_50%,color-mix(in_oklch,var(--card)_96%,var(--accent)_4%))] px-3.5 text-card-foreground shadow-[0_1px_2px_rgba(16,23,31,0.04)] select-none"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
         {platform === "macos" && (
@@ -258,7 +258,7 @@ export function TitleBar() {
         )}
 
         <div className="flex min-w-0 items-center gap-2.5">
-          <BrandMark className="size-6 shrink-0" />
+          <BrandMark className="size-7 shrink-0" />
           <span className="truncate font-heading text-[13px] font-bold tracking-[-0.01em] text-foreground">
             {APP_NAME}
           </span>
