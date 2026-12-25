@@ -1,10 +1,3 @@
-from .auth import LoginView, LogoutView, RegisterView
-from .user import ChangePasswordView, MeView
+from .user import UserViewSet
 
-__all__ = [
-    "ChangePasswordView",
-    "LoginView",
-    "LogoutView",
-    "MeView",
-    "RegisterView",
-]
+__all__ = ["UserViewSet"]

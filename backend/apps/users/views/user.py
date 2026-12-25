@@ -1,40 +1,47 @@
-from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework import status, viewsets
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
-from apps.users.serializers.auth import ChangePasswordSerializer
-from apps.users.serializers.user import UserSerializer, UserUpdateSerializer
-from apps.users.services.user import change_user_password, update_user_profile
+from apps.users.selectors.user import list_users
+from apps.users.serializers import (
+    UserCreateSerializer,
+    UserSerializer,
+    UserUpdateSerializer,
+)
+from apps.users.services import create_user, delete_user, update_user
 
 
-class MeView(APIView):
-    permission_classes = [IsAuthenticated]
+class UserViewSet(viewsets.ModelViewSet):
+    """User CRUD. Permissions come from DRF default (IsAuthenticated)."""
 
-    def get(self, request, *args, **kwargs):
-        return Response(UserSerializer(request.user, context={"request": request}).data)
+    def get_queryset(self):
+        return list_users()
 
-    def patch(self, request, *args, **kwargs):
-        serializer = UserUpdateSerializer(request.user, data=request.data, partial=True)
+    def get_serializer_class(self):
+        if self.action == "create":
+            return UserCreateSerializer
+        if self.action in {"update", "partial_update"}:
+            return UserUpdateSerializer
+        return UserSerializer
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = update_user_profile(
-            user=request.user,
+        user = create_user(actor=request.user, **serializer.validated_data)
+        output = UserSerializer(user, context={"request": request})
+        headers = self.get_success_headers(output.data)
+        return Response(output.data, status=status.HTTP_201_CREATED, headers=headers)
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        user = update_user(
+            user=instance,
             actor=request.user,
             **serializer.validated_data,
         )
         return Response(UserSerializer(user, context={"request": request}).data)
 
-
-class ChangePasswordView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request, *args, **kwargs):
-        serializer = ChangePasswordSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        change_user_password(
-            user=request.user,
-            old_password=serializer.validated_data["old_password"],
-            new_password=serializer.validated_data["new_password"],
-            actor=request.user,
-        )
-        return Response(status=status.HTTP_204_NO_CONTENT)
+    def perform_destroy(self, instance):
+        delete_user(user=instance, actor=self.request.user)

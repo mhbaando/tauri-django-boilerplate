@@ -7,38 +7,38 @@ from common.exceptions import ConflictError, ValidationError
 
 
 @transaction.atomic
-def register_user(
+def create_user(
     *,
     email: str,
-    password: str,
+    password: str | None = None,
     first_name: str = "",
     last_name: str = "",
     phone: str = "",
-    created_by: User | None = None,
+    actor: User | None = None,
 ) -> User:
     normalized_email = email.strip().lower()
     if not normalized_email:
         raise ValidationError("Email cannot be blank.")
     if user_exists_by_email(email=normalized_email):
         raise ConflictError("An account with this email already exists.")
-    validate_password_strength(password)
+    if password:
+        validate_password_strength(password)
     first_name = validate_name(first_name, field="First name")
     last_name = validate_name(last_name, field="Last name")
     phone = validate_phone(phone)
-
     return User.objects.create_user(
         email=normalized_email,
         password=password,
         first_name=first_name,
         last_name=last_name,
         phone=phone,
-        created_by=created_by,
-        updated_by=created_by,
+        created_by=actor,
+        updated_by=actor,
     )
 
 
 @transaction.atomic
-def update_user_profile(*, user: User, actor: User | None = None, **data) -> User:
+def update_user(*, user: User, actor: User | None = None, **data) -> User:
     update_fields: list[str] = []
 
     if "email" in data:
@@ -80,16 +80,8 @@ def update_user_profile(*, user: User, actor: User | None = None, **data) -> Use
 
 
 @transaction.atomic
-def change_user_password(
-    *,
-    user: User,
-    old_password: str,
-    new_password: str,
-    actor: User | None = None,
-) -> None:
-    if not user.check_password(old_password):
-        raise ValidationError("Current password is incorrect.")
-    validate_password_strength(new_password, user=user)
-    user.set_password(new_password)
-    user.updated_by = actor or user
-    user.save(update_fields=["password", "updated_by", "updated_at"])
+def delete_user(*, user: User, actor: User | None = None) -> None:
+    if actor is not None:
+        user.updated_by = actor
+        user.save(update_fields=["updated_by", "updated_at"])
+    user.delete()

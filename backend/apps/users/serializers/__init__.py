@@ -1,16 +1,3 @@
-from .auth import (
-    ChangePasswordSerializer,
-    EmailTokenObtainPairSerializer,
-    LogoutSerializer,
-    RegisterSerializer,
-)
-from .user import UserSerializer, UserUpdateSerializer
+from .user import UserCreateSerializer, UserSerializer, UserUpdateSerializer
 
-__all__ = [
-    "ChangePasswordSerializer",
-    "EmailTokenObtainPairSerializer",
-    "LogoutSerializer",
-    "RegisterSerializer",
-    "UserSerializer",
-    "UserUpdateSerializer",
-]
+__all__ = ["UserCreateSerializer", "UserSerializer", "UserUpdateSerializer"]

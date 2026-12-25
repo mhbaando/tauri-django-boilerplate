@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "apps.users",
+    "apps.auth",
     "channels",
     "rest_framework",
     "rest_framework_simplejwt",
