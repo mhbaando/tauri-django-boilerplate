@@ -131,7 +131,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   className={[
                     "flex h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 text-left text-sm font-medium transition-colors",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/60",
-                    isActive("/users")
+                    isActive("/users/list")
                       ? "text-sidebar-accent-foreground"
                       : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                   ].join(" ")}
@@ -150,10 +150,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 {usersOpen && (
                   <div className="mt-0.5 space-y-0.5">
                     <NavLink
-                      to="/users"
+                      to="/users/list"
                       label="List"
                       icon={<List size={17} strokeWidth={1.75} aria-hidden="true" />}
-                      active={isActive("/users")}
+                      active={isActive("/users/list")}
                       nested
                     />
                   </div>
@@ -175,22 +175,22 @@ export function AppLayout({ children }: { children: ReactNode }) {
             </p>
             <div className="space-y-0.5">
               <NavLink
-                to="/blocked-devices"
+                to="/management/blocked-devices"
                 label="Blocked Devices"
                 icon={<Ban size={19} strokeWidth={1.75} aria-hidden="true" />}
-                active={isActive("/blocked-devices")}
+                active={isActive("/management/blocked-devices")}
               />
               <NavLink
-                to="/audit-logs"
+                to="/management/audit-logs"
                 label="Audit Logs"
                 icon={<ScrollText size={19} strokeWidth={1.75} aria-hidden="true" />}
-                active={isActive("/audit-logs")}
+                active={isActive("/management/audit-logs")}
               />
               <NavLink
-                to="/error-logs"
+                to="/management/error-logs"
                 label="Error Logs"
                 icon={<Bug size={19} strokeWidth={1.75} aria-hidden="true" />}
-                active={isActive("/error-logs")}
+                active={isActive("/management/error-logs")}
               />
             </div>
           </div>
@@ -227,15 +227,15 @@ export function AppLayout({ children }: { children: ReactNode }) {
               {pathname === "/"
                 ? "Home"
                 : pathname.startsWith("/users")
-                  ? "Users"
+                  ? "Users / List"
                   : pathname === "/permissions"
                     ? "Permissions"
-                    : pathname === "/blocked-devices"
-                      ? "Blocked Devices"
-                      : pathname === "/audit-logs"
-                        ? "Audit Logs"
-                        : pathname === "/error-logs"
-                          ? "Error Logs"
+                    : pathname === "/management/blocked-devices"
+                      ? "Management / Blocked Devices"
+                      : pathname === "/management/audit-logs"
+                        ? "Management / Audit Logs"
+                        : pathname === "/management/error-logs"
+                          ? "Management / Error Logs"
                           : "Home"}
             </span>
           </div>
