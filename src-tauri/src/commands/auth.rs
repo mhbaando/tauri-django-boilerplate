@@ -98,6 +98,29 @@ struct RefreshBody<'a> {
     refresh: &'a str,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct PasswordResetRequestInput {
+    pub email: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PasswordResetRequestResponse {
+    pub requested: bool,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct PasswordResetConfirmInput {
+    pub email: String,
+    pub code: String,
+    pub new_password: String,
+    pub confirm_password: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PasswordResetConfirmResponse {
+    pub reset: bool,
+}
+
 /// Public auth: password verification (may trigger an OTP challenge for a new device).
 /// Enriches the payload with the device's IP, MAC, OS, OS version and app version.
 #[tauri::command]
@@ -155,4 +178,26 @@ pub async fn auth_refresh_token(
         refresh: &input.refresh,
     };
     client.post("/api/v1/auth/token/refresh/", &body).await
+}
+
+/// Public auth: request a password reset code (generic response).
+#[tauri::command]
+pub async fn auth_request_password_reset(
+    client: State<'_, ApiClient>,
+    input: PasswordResetRequestInput,
+) -> Result<PasswordResetRequestResponse, ApiError> {
+    client
+        .post("/api/v1/auth/password-reset/request/", &input)
+        .await
+}
+
+/// Public auth: confirm the reset code and set a new password.
+#[tauri::command]
+pub async fn auth_confirm_password_reset(
+    client: State<'_, ApiClient>,
+    input: PasswordResetConfirmInput,
+) -> Result<PasswordResetConfirmResponse, ApiError> {
+    client
+        .post("/api/v1/auth/password-reset/confirm/", &input)
+        .await
 }

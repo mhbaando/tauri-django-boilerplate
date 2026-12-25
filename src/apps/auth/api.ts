@@ -53,3 +53,43 @@ export async function refreshToken(input: RefreshTokenInput) {
     body: JSON.stringify({ refresh: input.refresh }),
   });
 }
+
+
+export type PasswordResetRequestInput = {
+  email: string;
+};
+
+export type PasswordResetRequestResponse = {
+  requested: boolean;
+};
+
+export type PasswordResetConfirmInput = {
+  email: string;
+  code: string;
+  new_password: string;
+  confirm_password: string;
+};
+
+export type PasswordResetConfirmResponse = {
+  reset: boolean;
+};
+
+export async function requestPasswordReset(input: PasswordResetRequestInput) {
+  if (isTauriRuntime()) {
+    return invokeCommand<PasswordResetRequestResponse>("auth_request_password_reset", { input });
+  }
+  return apiRequest<PasswordResetRequestResponse>("/api/v1/auth/password-reset/request/", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
+  if (isTauriRuntime()) {
+    return invokeCommand<PasswordResetConfirmResponse>("auth_confirm_password_reset", { input });
+  }
+  return apiRequest<PasswordResetConfirmResponse>("/api/v1/auth/password-reset/confirm/", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}

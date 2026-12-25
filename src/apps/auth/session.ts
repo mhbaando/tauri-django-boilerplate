@@ -2,6 +2,7 @@ import type { AuthSession, LoginResponse, PendingOtp } from "./types";
 
 const SESSION_STORAGE_KEY = "boilerplate.auth.session";
 const PENDING_OTP_STORAGE_KEY = "boilerplate.auth.pending-otp";
+const PENDING_PASSWORD_RESET_KEY = "boilerplate.auth.pending-password-reset";
 
 // The password is kept in module memory only so a user can resend the OTP
 // without persisting credentials in storage. A reload prompts for confirmation.
@@ -80,4 +81,24 @@ export function getPendingPassword(): string | null {
 
 export function clearPendingPassword(): void {
   pendingPassword = null;
+}
+
+
+export function getPendingPasswordResetEmail(): string | null {
+  const pending = readStorage<{ email?: string }>(
+    window.sessionStorage,
+    PENDING_PASSWORD_RESET_KEY,
+  );
+  return pending?.email?.trim() ? pending.email.trim().toLowerCase() : null;
+}
+
+export function savePendingPasswordResetEmail(email: string): void {
+  window.sessionStorage.setItem(
+    PENDING_PASSWORD_RESET_KEY,
+    JSON.stringify({ email: email.trim().toLowerCase() }),
+  );
+}
+
+export function clearPendingPasswordResetEmail(): void {
+  window.sessionStorage.removeItem(PENDING_PASSWORD_RESET_KEY);
 }

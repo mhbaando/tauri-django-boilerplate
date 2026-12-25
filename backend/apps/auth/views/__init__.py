@@ -1,3 +1,15 @@
-from .auth import LoginView, RefreshTokenView, VerifyOTPView
+from .auth import (
+    LoginView,
+    PasswordResetConfirmView,
+    PasswordResetRequestView,
+    RefreshTokenView,
+    VerifyOTPView,
+)
 
-__all__ = ["LoginView", "RefreshTokenView", "VerifyOTPView"]
+__all__ = [
+    "LoginView",
+    "PasswordResetConfirmView",
+    "PasswordResetRequestView",
+    "RefreshTokenView",
+    "VerifyOTPView",
+]

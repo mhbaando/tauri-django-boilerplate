@@ -4,10 +4,13 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { FormMessage } from "../components/form-message";
+import { requestPasswordReset } from "../api";
+import { clearPendingPasswordResetEmail, savePendingPasswordResetEmail } from "../session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePageTitle } from "@/hooks/use-page-title";
-import { toastSuccess } from "@/lib/toast";
+import { ApiError } from "@/lib/api-client";
+import { toastError, toastSuccess } from "@/lib/toast";
 
 function validateEmail(email: string): string | undefined {
   const trimmed = email.trim();
@@ -23,21 +26,31 @@ export function ForgotPasswordPage() {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting) return;
     const nextError = validateEmail(email);
     setError(nextError ?? null);
     if (nextError) return;
 
+    const normalizedEmail = email.trim().toLowerCase();
     setSubmitting(true);
-    // The password-reset request endpoint is not available in the backend yet.
-    // Keep the UI state here so the screen is ready to connect without
-    // revealing whether an email exists.
-    window.setTimeout(() => {
-      setSubmitting(false);
+
+    try {
+      await requestPasswordReset({ email: normalizedEmail });
+      savePendingPasswordResetEmail(normalizedEmail);
       setSubmitted(true);
-      toastSuccess("Request received", "If an account exists, reset instructions are on their way.");
-    }, 450);
+      toastSuccess("Request received", "If an account exists, a reset code is on its way.");
+    } catch (requestError) {
+      const message =
+        requestError instanceof ApiError
+          ? requestError.message
+          : "Could not request a password reset. Please try again.";
+      setError(message);
+      toastError("Request failed", message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submitted) {
@@ -55,7 +68,7 @@ export function ForgotPasswordPage() {
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           If an account exists for{" "}
           <span className="font-medium break-all text-foreground">{email.trim().toLowerCase()}</span>
-          , we&apos;ve sent instructions to reset your password.
+          , we&apos;ve sent a 6-digit code to reset your password.
         </p>
 
         <FormMessage tone="info">
@@ -65,19 +78,30 @@ export function ForgotPasswordPage() {
 
         <div className="mt-6 space-y-3">
           <Button asChild size="lg" className="h-11 w-full rounded-[8px] text-sm font-semibold">
-            <Link to="/login">Back to sign in</Link>
+            <Link to="/reset-password">Enter reset code</Link>
           </Button>
           <Button
             type="button"
             variant="ghost"
             className="h-10 w-full rounded-[8px] text-sm"
             onClick={() => {
+              clearPendingPasswordResetEmail();
               setSubmitted(false);
               setEmail("");
             }}
           >
             Use a different email
           </Button>
+        </div>
+
+        <div className="mt-5">
+          <Link
+            to="/login"
+            className="inline-flex items-center gap-1.5 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          >
+            <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
+            Back to sign in
+          </Link>
         </div>
       </section>
     );
@@ -96,8 +120,8 @@ export function ForgotPasswordPage() {
           Forgot password?
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Enter the email assigned to your workspace. If an account exists, we&apos;ll send
-          instructions to reset your password.
+          Enter the email assigned to your workspace. If an account exists, we&apos;ll send a
+          6-digit code to reset your password.
         </p>
       </div>
 
@@ -147,7 +171,7 @@ export function ForgotPasswordPage() {
               Sending…
             </>
           ) : (
-            "Send reset instructions"
+            "Send reset code"
           )}
         </Button>
       </form>
@@ -155,7 +179,7 @@ export function ForgotPasswordPage() {
       <div className="mt-6 border-t border-border pt-4">
         <Link
           to="/login"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 rounded-sm"
+          className="inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         >
           <ArrowLeft size={15} strokeWidth={1.75} aria-hidden="true" />
           Back to sign in

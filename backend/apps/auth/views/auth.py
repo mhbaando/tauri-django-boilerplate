@@ -6,9 +6,12 @@ from apps.auth.serializers.auth import (
     DeviceBoundRefreshSerializer,
     DeviceSerializer,
     LoginSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     VerifyOTPSerializer,
 )
 from apps.auth.services.auth import login_with_password, verify_otp_and_issue_tokens
+from apps.auth.services.password_reset import confirm_password_reset, request_password_reset
 from common.responses import success_response
 
 
@@ -76,3 +79,32 @@ class VerifyOTPView(APIView):
 
 class RefreshTokenView(EnvelopeTokenViewMixin, TokenRefreshView):
     serializer_class = DeviceBoundRefreshSerializer
+
+
+class PasswordResetRequestView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request, *args, **kwargs):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request_password_reset(
+            email=serializer.validated_data["email"],
+            ip_address=_client_ip(request),
+        )
+        return success_response({"requested": True})
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request, *args, **kwargs):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        confirm_password_reset(
+            email=serializer.validated_data["email"],
+            code=serializer.validated_data["code"],
+            new_password=serializer.validated_data["new_password"],
+        )
+        return success_response({"reset": True})

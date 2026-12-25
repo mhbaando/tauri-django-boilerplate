@@ -40,6 +40,8 @@ pub fn run() {
             commands::auth::auth_login,
             commands::auth::auth_verify_otp,
             commands::auth::auth_refresh_token,
+            commands::auth::auth_request_password_reset,
+            commands::auth::auth_confirm_password_reset,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

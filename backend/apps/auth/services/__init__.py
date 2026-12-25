@@ -6,6 +6,11 @@ from .otp import (
     send_otp_code,
     verify_otp_challenge,
 )
+from .password_reset import (
+    confirm_password_reset,
+    request_password_reset,
+    send_password_reset_code,
+)
 from .tokens import (
     authenticate_access_token,
     issue_tokens_for_device,
@@ -15,12 +20,15 @@ from .tokens import (
 __all__ = [
     "LoginResult",
     "authenticate_access_token",
+    "confirm_password_reset",
     "create_otp_challenge",
     "generate_otp_code",
     "hash_otp_code",
     "issue_tokens_for_device",
     "login_with_password",
+    "request_password_reset",
     "send_otp_code",
+    "send_password_reset_code",
     "validate_refresh_token_device",
     "verify_otp_and_issue_tokens",
     "verify_otp_challenge",

@@ -6,7 +6,9 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 
 from apps.auth.models import Device
 from apps.auth.services.tokens import validate_refresh_token_device
+from apps.users.validators.user import validate_password_strength
 from common.exceptions import AccessDeniedError, AuthenticationError
+from common.exceptions import ValidationError as DomainValidationError
 
 
 class DeviceSerializer(serializers.ModelSerializer):
@@ -105,3 +107,35 @@ class DeviceBoundRefreshSerializer(TokenRefreshSerializer):
         except (AccessDeniedError, AuthenticationError) as exc:
             raise AuthenticationFailed(str(exc)) from exc
         return super().validate(attrs)
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value: str) -> str:
+        return value.strip().lower()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.CharField(max_length=6, min_length=6, trim_whitespace=True)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    confirm_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_email(self, value: str) -> str:
+        return value.strip().lower()
+
+    def validate_code(self, value: str) -> str:
+        value = value.strip()
+        if not value.isdigit() or len(value) != 6:
+            raise serializers.ValidationError("Enter the 6-digit code.")
+        return value
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        try:
+            validate_password_strength(attrs["new_password"])
+        except DomainValidationError as exc:
+            raise serializers.ValidationError({"new_password": str(exc)}) from exc
+        return attrs

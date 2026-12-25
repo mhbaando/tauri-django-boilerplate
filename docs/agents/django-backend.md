@@ -310,3 +310,6 @@ scripts/build-sidecar.sh
 
 
 Device metadata (`device_ip`, `mac_address`, `os`, `os_version`, `app_version`) is pinned on `Device` and `OTPChallenge`; trusted logins refresh it and OTP verification copies challenge metadata onto the trusted Device. Every request's device fingerprint headers are also persisted on `AuditLog`/`ErrorLog` (`device_id`, `device_ip`, `mac_address`, `os`, `os_version`, `app_version`) alongside server-observed `ip_address`. The Rust `auth_login` command populates the auth payload automatically from `src-tauri/src/device.rs`.
+
+
+Password recovery endpoints: public `POST /api/v1/auth/password-reset/request/` (always returns `{requested: true}`; active accounts get a hashed 6-digit code by email, 5-min expiry, 1-min cooldown, max 2 attempts) and `POST /api/v1/auth/password-reset/confirm/` (`email`, `code`, `new_password`, `confirm_password`; validates code + Django password validators, updates password, consumes challenge). Stored in `PasswordResetChallenge` (`models/password_reset.py`). Rust commands: `auth_request_password_reset`, `auth_confirm_password_reset`.
