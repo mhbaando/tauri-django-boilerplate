@@ -307,3 +307,6 @@ scripts/build-sidecar.sh
 - DRF layer rules & per-layer pytest: `.agents/skills/django-backend/references/drf-testing.md`
 - PyInstaller entrypoint/spec/build/smoke test: `.agents/skills/django-backend/references/packaging-sidecar.md`
 - Cross-stack contract: `AGENTS.md`
+
+
+Device metadata (`device_ip`, `mac_address`, `os`, `os_version`, `app_version`) is pinned on `Device` and `OTPChallenge`; trusted logins refresh it and OTP verification copies challenge metadata onto the trusted Device.
