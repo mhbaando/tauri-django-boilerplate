@@ -294,13 +294,14 @@ REDIS_CHANNEL_SOCKET_TIMEOUT_SECONDS = int(
 )
 CHANNEL_LAYERS = {
     "default": {
-        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "BACKEND": "common.channels.BoilerplateRedisChannelLayer",
         "CONFIG": {
             "hosts": [
                 {
                     "address": REDIS_URL,
                     "socket_timeout": REDIS_CHANNEL_SOCKET_TIMEOUT_SECONDS,
                     "socket_connect_timeout": 5,
+                    "retry_on_timeout": True,
                 }
             ],
         },
