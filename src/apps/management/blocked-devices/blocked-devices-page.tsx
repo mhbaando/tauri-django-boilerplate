@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { DateTimeCell } from "@/components/date-time-cell";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,13 +48,6 @@ const blockTypeHints: Record<BlockType, string> = {
   ip: "IPv4 or IPv6 address, e.g. 192.168.1.42",
   user: "User UUID",
 };
-
-function formatDate(value: string | null): string {
-  if (!value) return "Permanent";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
 
 const selectClass =
   "h-9 rounded-[8px] border border-input bg-background px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
@@ -301,16 +295,14 @@ export function BlockedDevicesPage() {
     {
       id: "expires_at",
       header: "Expires",
-      cell: (entry) => (
-        <span className="text-xs text-muted-foreground">{formatDate(entry.expires_at)}</span>
-      ),
+      headerClassName: "w-[90px]",
+      cell: (entry) => <DateTimeCell value={entry.expires_at} placeholder="Permanent" />,
     },
     {
       id: "created_at",
       header: "Created",
-      cell: (entry) => (
-        <span className="text-xs text-muted-foreground">{formatDate(entry.created_at)}</span>
-      ),
+      headerClassName: "w-[92px]",
+      cell: (entry) => <DateTimeCell value={entry.created_at} />,
     },
     {
       id: "status",

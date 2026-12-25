@@ -2,6 +2,7 @@ import { Bug, Eye, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { DateTimeCell } from "@/components/date-time-cell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -243,12 +244,8 @@ export function ErrorLogsPage() {
     {
       id: "created_at",
       header: "Created",
-      headerClassName: "w-[8%]",
-      cell: (log) => (
-        <span className="block truncate text-xs text-muted-foreground">
-          {formatDate(log.created_at)}
-        </span>
-      ),
+      headerClassName: "w-[88px]",
+      cell: (log) => <DateTimeCell value={log.created_at} />,
     },
     {
       id: "actions",

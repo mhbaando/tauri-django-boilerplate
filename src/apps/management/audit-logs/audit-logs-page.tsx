@@ -2,6 +2,7 @@ import { Eye, RefreshCw, ScrollText } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { DateTimeCell } from "@/components/date-time-cell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -115,6 +116,7 @@ export function AuditLogsPage() {
     {
       id: "action",
       header: "Action / Outcome",
+      headerClassName: "w-[16%]",
       cell: (log) => (
         <div className="min-w-[170px] space-y-1 whitespace-normal">
           <div
@@ -132,6 +134,7 @@ export function AuditLogsPage() {
     {
       id: "actor",
       header: "Actor / Device",
+      headerClassName: "w-[15%]",
       cell: (log) => (
         <div className="min-w-[180px] space-y-0.5 whitespace-normal">
           <div className="text-xs text-foreground">{log.actor_email || "Anonymous"}</div>
@@ -151,6 +154,7 @@ export function AuditLogsPage() {
     {
       id: "request",
       header: "Request",
+      headerClassName: "w-[18%]",
       cell: (log) => (
         <div className="min-w-[220px] space-y-0.5 whitespace-normal">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -185,6 +189,7 @@ export function AuditLogsPage() {
     {
       id: "device",
       header: "Device / Network",
+      headerClassName: "w-[16%]",
       cell: (log) => (
         <div className="min-w-[170px] space-y-0.5 whitespace-normal">
           <div className="font-mono text-xs text-foreground">
@@ -202,15 +207,14 @@ export function AuditLogsPage() {
     {
       id: "created_at",
       header: "Created",
-      cell: (log) => (
-        <span className="text-xs text-muted-foreground">{formatDate(log.created_at)}</span>
-      ),
+      headerClassName: "w-[92px]",
+      cell: (log) => <DateTimeCell value={log.created_at} />,
     },
     {
       id: "actions",
       header: "Actions",
-      headerClassName: "text-right",
-      className: "text-right",
+      headerClassName: "w-[52px] text-right",
+      className: "w-[52px] text-right",
       cell: (log) => (
         <Button
           type="button"
@@ -246,6 +250,7 @@ export function AuditLogsPage() {
 
       <DataTable
         caption="Audit logs"
+        fixedLayout
         columns={columns}
         rows={logs}
         getRowId={(log) => log.id}
