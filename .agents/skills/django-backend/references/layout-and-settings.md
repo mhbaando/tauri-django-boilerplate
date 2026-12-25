@@ -43,9 +43,10 @@ backend/
 │   │   ├── dates.py
 │   │   ├── strings.py
 │   │   └── http.py
+│   ├── responses.py            # success_response / error_response envelope helpers
 │   ├── exceptions/
 │   │   ├── __init__.py         # DomainError, NotFoundError, ConflictError, ValidationError
-│   │   └── handlers.py         # DRF exception handler
+│   │   └── handlers.py         # DRF exception handler -> envelope
 │   ├── permissions/
 │   │   ├── __init__.py
 │   │   └── base.py
@@ -494,7 +495,13 @@ class ValidationError(DomainError):
     pass
 ```
 
-`common/exceptions/handlers.py` maps `NotFoundError → 404`, `ValidationError → 400`, `ConflictError → 409`, unknown `DomainError → 400`, and delegates everything else to DRF's default handler. Register:
+`common/exceptions/handlers.py` wraps every API error into the project error envelope:
+
+- `NotFoundError → 404`, `ValidationError → 400`, `ConflictError → 409`, unknown `DomainError → 400` — `Message` is the exception text, `data=[]`.
+- DRF exceptions (validation/auth/permission/404/405/...) keep their status code and get a flattened human-readable `Message`; `data=[]`.
+- Unhandled exceptions return `500 {"error": true, "Message": "Internal server error.", "data": []}` and are logged.
+
+Register:
 
 ```python
 REST_FRAMEWORK = {
@@ -502,6 +509,29 @@ REST_FRAMEWORK = {
     ...
 }
 ```
+
+### Response envelope (`common/responses.py`)
+
+Every JSON API response (success and error) must use this exact shape:
+
+```json
+// success
+{"error": false, "Message": "Success", "data": ...}
+
+// error
+{"error": true, "Message": "Error Message", "data": []}
+```
+
+```python
+# common/responses.py
+success_response(data=None, *, message="Success", status=200, headers=None)
+error_response(message="Error", *, data=None, status=400, headers=None)
+```
+
+- Views call `success_response(data)` for success (never a bare `Response(data)`); `data` may be an object, list, or paginated payload. Default `Message` is `"Success"`; `None` data becomes `[]`.
+- Views raise domain/DRF exceptions for error paths; the global handler converts them to the error envelope. Don't hand-build error dicts.
+- Keys are exact: lowercase `error`, capital `Message`, lowercase `data`.
+- Delete actions return `200` with `{"error": false, "Message": "Success", "data": []}` so clients always receive JSON.
 
 `common/pagination.py`: `DefaultPagination` with `page_size_query_param` if needed. `common/permissions/base.py`: shared permissions (e.g., `IsAppAuthenticated`, `IsOwner`, `ReadOnly`). `common/constants.py`: project-wide constants/choices only.
 
@@ -539,6 +569,7 @@ apps/users/
 - `photo` requires Pillow + `MEDIA_ROOT`/`MEDIA_URL` (`backend/media/`, gitignored); global DRF parsers include JSON + multipart + form for multipart uploads.
 - Services set `created_by`/`updated_by` from `actor=request.user`; serializers never expose/accept audit fields; delete is soft delete.
 - User CRUD uses DRF's global default permission (`IsAuthenticated`); do not add `permission_classes = [IsAuthenticated]` to views.
+- Users views return `success_response(...)` envelopes (list/retrieve/create/update/delete; delete returns 200 with `data: []`). `apps.auth` wraps SimpleJWT success payloads with `EnvelopeTokenViewMixin`; error paths go through the global exception handler.
 
 ### `apps/core/` (planned)
 
@@ -836,7 +867,9 @@ urlpatterns = router.urls
 
 ### Endpoints
 
-| Endpoint | Method | Auth | Body | Response |
+All endpoints return the response envelope (see Response Envelope above): success `{"error": false, "Message": "Success", "data": ...}`, errors `{"error": true, "Message": "...", "data": []}`. Token success payloads are wrapped by `EnvelopeTokenViewMixin`; user CRUD uses `success_response`; DELETE returns 200 with `data: []`.
+
+| Endpoint | Method | Auth | Body | Response (inside envelope `data`) |
 | --- | --- | --- | --- | --- |
 | `/api/v1/auth/token/` | POST | public | `{"email", "password"}` | `{"access", "refresh"}` |
 | `/api/v1/auth/token/refresh/` | POST | public | `{"refresh"}` | `{"access", "refresh"}` (rotated) |
@@ -845,7 +878,7 @@ urlpatterns = router.urls
 | `/api/v1/users/` | POST | Bearer (default) | `{"email", "password", "first_name?", "last_name?", "phone?"}` | `201` user |
 | `/api/v1/users/{id}/` | GET | Bearer (default) | — | user |
 | `/api/v1/users/{id}/` | PUT/PATCH | Bearer (default) | `{"email?", "first_name?", "last_name?", "phone?", "photo?"}` (`photo` via multipart) | user |
-| `/api/v1/users/{id}/` | DELETE | Bearer (default) | — | `204` (soft delete) |
+| `/api/v1/users/{id}/` | DELETE | Bearer (default) | — | `200` `data: []` (soft delete) |
 
 - JWT is stateless: **no logout endpoint**; refresh rotation + blacklist handles replay of used refresh tokens.
 - Token views set their own `authentication_classes`/`permission_classes` so login/refresh/verify work despite global `IsAuthenticated`.

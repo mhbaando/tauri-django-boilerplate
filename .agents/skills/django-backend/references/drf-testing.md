@@ -1,5 +1,7 @@
 # DRF Patterns & Testing (Layered Apps)
 
+> **Response envelope:** all JSON API responses are wrapped: success `{"error": false, "Message": "Success", "data": ...}` (use `res.json()["data"]`), errors `{"error": true, "Message": "...", "data": []}` (assert `error is True` and `data == []`). The examples below assert status codes and envelope fields accordingly.
+
 ## Test Layout (mirrors layers)
 
 ```text
@@ -178,8 +180,10 @@ def test_obtain_token(api_client, user):
         format="json",
     )
     assert res.status_code == 200
-    data = res.json()
-    assert "access" in data and "refresh" in data
+    body = res.json()
+    assert body["error"] is False
+    assert body["Message"] == "Success"
+    assert "access" in body["data"] and "refresh" in body["data"]
 
 
 @pytest.mark.django_db
@@ -188,7 +192,7 @@ def test_token_refresh_rotates_and_blacklists_old_refresh(api_client, user):
         "/api/v1/auth/token/",
         {"email": "testuser@example.com", "password": "TestPass123!"},
         format="json",
-    ).json()
+    ).json()["data"]
 
     refreshed = api_client.post(
         "/api/v1/auth/token/refresh/",
@@ -196,7 +200,7 @@ def test_token_refresh_rotates_and_blacklists_old_refresh(api_client, user):
         format="json",
     )
     assert refreshed.status_code == 200
-    assert refreshed.json()["refresh"] != tokens["refresh"]
+    assert refreshed.json()["data"]["refresh"] != tokens["refresh"]
 
     reused = api_client.post(
         "/api/v1/auth/token/refresh/",
@@ -222,9 +226,10 @@ def test_verify_token(api_client, user):
         "/api/v1/auth/token/",
         {"email": "testuser@example.com", "password": "TestPass123!"},
         format="json",
-    ).json()["access"]
+    ).json()["data"]["access"]
     res = api_client.post("/api/v1/auth/token/verify/", {"token": access}, format="json")
     assert res.status_code == 200
+    assert res.json()["error"] is False
 ```
 
 For a protected API test using a real token, set the header explicitly:

@@ -146,6 +146,24 @@ Endpoints/behaviors the host depends on:
 - Tests use a PostgreSQL test DB (`test_<POSTGRES_DB>`) created by pytest-django; the DB user needs `CREATEDB`.
 - Test migrations against existing data when altering tables.
 
+### Response envelope (mandatory for API views)
+
+All JSON responses use one shape:
+
+```json
+{"error": false, "Message": "Success", "data": null}
+{"error": true, "Message": "Error Message", "data": []}
+```
+
+- Success: call `common.responses.success_response(data)` (optional `message`, `status`, `headers`); default `message="Success"`, status `200`, `data=[]` when `None`. `data` can be an object, list, or paginated payload (`{"results": [...], "count": ...}` etc.).
+- Errors: call `common.responses.error_response(message, status=...)` only if you must return an error directly; normally raise domain (`common.exceptions.*`) or DRF exceptions and let the global `EXCEPTION_HANDLER` (`common.exceptions.handlers.api_exception_handler`) produce the envelope:
+  - `DomainError` → 400/404/409 with `Message` from the exception; data `[]`
+  - DRF `APIException`/validation/auth/permission errors → preserved status (`400/401/403/404/405/...`), parsed `Message`, data `[]`
+  - Unhandled exception → 500 `{"error": true, "Message": "Internal server error.", "data": []}` (logged)
+- SimpleJWT auth views wrap success payloads via `EnvelopeTokenViewMixin` in `apps/auth/views/auth.py`: login/refresh return `data: {access, refresh}`, verify returns `data: {}`.
+- Users `UserViewSet` returns `success_response(...)` for list/retrieve/create/update/delete (delete returns `200` with `data: []`).
+- Tests must assert the envelope keys (`error`, `Message`, `data`) on success and error paths.
+
 ### Security
 - Loopback only; no `0.0.0.0`, no `"*"` for hosts/CORS.
 - `DEBUG=False` in prod; never commit `.env` (contains the PostgreSQL password) or secrets.
@@ -195,6 +213,7 @@ scripts/build-sidecar.sh
 - [ ] Unauthenticated access to user CRUD returns 401 from global default permission (no per-view `IsAuthenticated` declaration); `/api/health/` returns `{"status":"ok"}` without auth once `apps/core` exists.
 - [ ] JWT flow verified: `/api/v1/auth/token/` issues access + refresh; verify works; refresh rotates and old refresh is rejected (blacklist); bad credentials return 401; protected endpoints reject missing/invalid tokens and accept valid Bearer tokens; no logout endpoint exists.
 - [ ] User CRUD verified: authenticated create/list/retrieve/update/delete; delete soft-deletes (hidden from `objects`, present in `all_objects`); phone/photo update works (photo via multipart).
+- [ ] All API responses use the envelope: success `{error: false, Message: "Success", data: ...}`; errors `{error: true, Message: ..., data: []}` (including 401/404/409/validation).
 - [ ] URL versioning works: v1 routes resolve under `/api/v1/...` with `request.version == "v1"`; unversioned old routes return 404; `ALLOWED_VERSIONS` matches mounted versions.
 - [ ] CORS success for packaged Tauri origins and dev origin.
 - [ ] `uvicorn config.asgi:application` starts and serves HTTP; `/api/health/` works once implemented.
