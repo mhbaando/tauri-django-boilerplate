@@ -227,3 +227,26 @@ def reset_user_password(*, user: User, actor: User | None = None) -> tuple[User,
         metadata={"email": user.email, "channel": delivered_channel},
     )
     return user, delivered_channel
+
+
+@transaction.atomic
+def block_user_session(*, user: User, device, actor: User | None = None):
+    from apps.security.services.blocklist import block_device
+
+    return block_device(
+        device_id=device.device_id,
+        reason="manual",
+        user=user,
+        actor=actor,
+    )
+
+
+@transaction.atomic
+def unblock_user_session(*, user: User, device, actor: User | None = None):
+    from apps.security.selectors.blocklist import get_active_block
+    from apps.security.services.blocklist import unblock_entry
+
+    entry = get_active_block(block_type="device", value=device.device_id)
+    if entry is None:
+        raise ValidationError("No active block found for this session.")
+    return unblock_entry(entry=entry, actor=actor)

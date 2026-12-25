@@ -89,3 +89,56 @@ export async function resetUserPassword(id: string) {
     input: { id },
   });
 }
+
+
+export type UserSession = {
+  id: string;
+  device_id: string;
+  device_name: string;
+  platform: string;
+  os: string;
+  os_version: string;
+  app_version: string;
+  mac_address: string;
+  last_ip: string | null;
+  last_used_at: string | null;
+  created_at: string;
+  updated_at: string;
+  is_current: boolean;
+  is_blocked: boolean;
+  is_active: boolean;
+  is_deleted: boolean;
+  status: "active" | "blocked" | "inactive" | string;
+  block_id: string | null;
+  block_reason: string;
+  block_expires_at: string | null;
+};
+
+export type PaginatedUserSessions = {
+  count: number;
+  results: UserSession[];
+};
+
+export type UserSessionsListInput = {
+  id: string;
+  page?: number;
+  page_size?: number;
+  status?: "active" | "inactive" | "current" | "";
+  search?: string;
+};
+
+export async function fetchUserSessions(input: UserSessionsListInput) {
+  return invokeCommand<PaginatedUserSessions>("user_sessions_list", { input });
+}
+
+export async function blockUserSession(userId: string, sessionId: string) {
+  return invokeCommand<{ blocked: boolean }>("user_session_block", {
+    input: { user_id: userId, session_id: sessionId },
+  });
+}
+
+export async function unblockUserSession(userId: string, sessionId: string) {
+  return invokeCommand<{ unblocked: boolean }>("user_session_unblock", {
+    input: { user_id: userId, session_id: sessionId },
+  });
+}

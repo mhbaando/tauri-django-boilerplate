@@ -46,6 +46,7 @@ export type AuditLogListInput = {
   request_id?: string;
   target_type?: string;
   target_id?: string;
+  user_id?: string;
 };
 
 export async function fetchAuditLogs(input: AuditLogListInput = {}) {

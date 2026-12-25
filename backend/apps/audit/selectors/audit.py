@@ -1,6 +1,15 @@
+import uuid
+
 from django.db.models import Q, QuerySet
 
 from apps.audit.models import AuditLog, ErrorLog
+
+
+def _uuid_or_none(raw):
+    try:
+        return uuid.UUID(str(raw))
+    except TypeError, ValueError, AttributeError:
+        return None
 
 
 def _int_or_none(raw):
@@ -31,6 +40,20 @@ def list_audit_logs(*, filters: dict | None = None) -> QuerySet[AuditLog]:
         queryset = queryset.filter(target_type=filters["target_type"])
     if filters.get("target_id"):
         queryset = queryset.filter(target_id=filters["target_id"])
+    if raw_user_id := filters.get("user_id"):
+        user_uuid = _uuid_or_none(raw_user_id)
+        if user_uuid is None:
+            return queryset.none()
+        from apps.auth.models import Device
+
+        device_ids = list(
+            Device.all_objects.filter(user_id=user_uuid).values_list("device_id", flat=True)
+        )
+        queryset = queryset.filter(
+            Q(actor_id=user_uuid)
+            | Q(target_type="user", target_id=str(user_uuid))
+            | Q(target_type="device", target_id__in=device_ids)
+        )
     if search := (filters.get("search") or "").strip():
         queryset = queryset.filter(
             Q(action__icontains=search)
@@ -64,6 +87,16 @@ def list_error_logs(*, filters: dict | None = None) -> QuerySet[ErrorLog]:
         queryset = queryset.filter(status_code=status_code)
     if filters.get("request_id"):
         queryset = queryset.filter(request_id=filters["request_id"])
+    if raw_user_id := filters.get("user_id"):
+        user_uuid = _uuid_or_none(raw_user_id)
+        if user_uuid is None:
+            return queryset.none()
+        from apps.auth.models import Device
+
+        device_ids = list(
+            Device.all_objects.filter(user_id=user_uuid).values_list("device_id", flat=True)
+        )
+        queryset = queryset.filter(Q(actor_id=user_uuid) | Q(device_id__in=device_ids))
     if search := (filters.get("search") or "").strip():
         queryset = queryset.filter(
             Q(error_type__icontains=search)

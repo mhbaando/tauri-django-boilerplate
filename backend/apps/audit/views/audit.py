@@ -16,6 +16,7 @@ AUDIT_FILTER_KEYS = (
     "request_id",
     "target_type",
     "target_id",
+    "user_id",
 )
 ERROR_FILTER_KEYS = (
     "search",
@@ -26,6 +27,7 @@ ERROR_FILTER_KEYS = (
     "method",
     "status_code",
     "request_id",
+    "user_id",
 )
 
 

@@ -1,5 +1,6 @@
 from django.db.models import Q, QuerySet
 
+from apps.auth.models import Device
 from apps.users.models import User
 from common.exceptions import NotFoundError
 
@@ -51,3 +52,8 @@ def list_users(
     if staff_filter is not None:
         queryset = queryset.filter(is_staff=staff_filter)
     return queryset
+
+
+def list_user_sessions(*, user: User):
+    """All trusted devices/sessions for a user, including soft-deleted history."""
+    return Device.all_objects.filter(user=user).order_by("-last_used_at", "-created_at")

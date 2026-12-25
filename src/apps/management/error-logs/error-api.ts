@@ -40,6 +40,7 @@ export type ErrorLogListInput = {
   method?: string;
   status_code?: number;
   request_id?: string;
+  user_id?: string;
 };
 
 export async function fetchErrorLogs(input: ErrorLogListInput = {}) {

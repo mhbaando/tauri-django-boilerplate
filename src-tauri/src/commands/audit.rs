@@ -78,6 +78,8 @@ pub struct AuditLogListInput {
     pub target_type: Option<String>,
     #[serde(default)]
     pub target_id: Option<String>,
+    #[serde(default)]
+    pub user_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -106,6 +108,8 @@ struct AuditLogListQuery {
     target_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     target_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -138,6 +142,7 @@ pub async fn audit_logs_list(
         request_id: clean_filter(input.request_id),
         target_type: clean_filter(input.target_type),
         target_id: clean_filter(input.target_id),
+        user_id: clean_filter(input.user_id),
     };
     session.get_with_query("/api/v1/audit/logs/", &query).await
 }
@@ -208,6 +213,8 @@ pub struct ErrorLogListInput {
     pub status_code: Option<i64>,
     #[serde(default)]
     pub request_id: Option<String>,
+    #[serde(default)]
+    pub user_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -232,6 +239,8 @@ struct ErrorLogListQuery {
     status_code: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     request_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -256,6 +265,7 @@ pub async fn error_logs_list(
         method: clean_filter(input.method),
         status_code: input.status_code,
         request_id: clean_filter(input.request_id),
+        user_id: clean_filter(input.user_id),
     };
     session
         .get_with_query("/api/v1/audit/errors/", &query)

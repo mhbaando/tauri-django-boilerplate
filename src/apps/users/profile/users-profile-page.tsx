@@ -1,14 +1,23 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  Activity,
   ArrowLeft,
   Ban,
+  Bug,
+  CalendarDays,
   KeyRound,
+  Laptop,
   LoaderCircle,
+  Mail,
   Pencil,
+  Phone,
   RefreshCw,
   RotateCcw,
+  ScrollText,
+  ShieldCheck,
   Trash2,
   Unlock,
+  User,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
@@ -24,7 +33,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePageTitle } from "@/hooks/use-page-title";
+import { fetchAuditLogs } from "@/apps/management/audit-logs/audit-api";
+import { fetchErrorLogs } from "@/apps/management/error-logs/error-api";
 import { ApiError } from "@/lib/api-client";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -34,11 +46,16 @@ import {
   changeUserPassword,
   deleteUser,
   fetchUser,
+  fetchUserSessions,
   resetUserPassword,
   unblockUser,
   updateUser,
   type UserRecord,
+  type UserSession,
 } from "../list/users-api";
+import { ProfileAuditLogs } from "./profile-audit-logs";
+import { ProfileErrorLogs } from "./profile-error-logs";
+import { ProfileSessions } from "./profile-sessions";
 
 function userInitials(user: Pick<UserRecord, "first_name" | "last_name" | "email">): string {
   const name = `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim();
@@ -74,13 +91,69 @@ function formatDateTime(value: string | null | undefined): string {
   return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-function DetailRow({ label, value }: { label: string; value: string | null | undefined }) {
+function DetailRow({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: string | null | undefined;
+  icon?: React.ReactNode;
+}) {
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border/60 py-2.5 last:border-0">
-      <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
+      <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {icon}
+        {label}
+      </span>
       <span className="min-w-0 text-right font-mono text-xs break-all text-foreground">
         {value === null || value === undefined || value === "" ? "—" : value}
       </span>
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  hint,
+  icon,
+  tone = "default",
+}: {
+  label: string;
+  value: number;
+  hint: string;
+  icon: React.ReactNode;
+  tone?: "default" | "danger";
+}) {
+  return (
+    <div className="rounded-[12px] border border-border bg-card p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-[10px] tracking-[0.12em] text-muted-foreground uppercase">
+            {label}
+          </p>
+          <p
+            className={cn(
+              "mt-1.5 text-2xl leading-none font-semibold tracking-[-0.02em]",
+              tone === "danger" && value > 0 ? "text-destructive" : "text-foreground",
+            )}
+          >
+            {value}
+          </p>
+          <p className="mt-1.5 text-[11px] text-muted-foreground">{hint}</p>
+        </div>
+        <span
+          className={cn(
+            "flex size-9 shrink-0 items-center justify-center rounded-[10px] border",
+            tone === "danger" && value > 0
+              ? "border-destructive/25 bg-destructive/10 text-destructive"
+              : "border-border bg-muted text-muted-foreground",
+          )}
+        >
+          {icon}
+        </span>
+      </div>
     </div>
   );
 }
@@ -94,6 +167,16 @@ export function UsersProfilePage({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionId, setActionId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState("overview");
+
+  const [statsKey, setStatsKey] = useState(0);
+  const [stats, setStats] = useState({
+    activeSessions: 0,
+    totalSessions: 0,
+    auditCount: 0,
+    errorCount: 0,
+  });
+  const [activeSessionsPreview, setActiveSessionsPreview] = useState<UserSession[]>([]);
 
   const [editOpen, setEditOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -134,6 +217,33 @@ export function UsersProfilePage({ userId }: { userId: string }) {
     };
   }, [userId]);
 
+  useEffect(() => {
+    let active = true;
+    const loadStats = async () => {
+      const [sessionsResult, auditResult, errorsResult] = await Promise.allSettled([
+        fetchUserSessions({ id: userId, page: 1, page_size: 100 }),
+        fetchAuditLogs({ page: 1, page_size: 1, user_id: userId }),
+        fetchErrorLogs({ page: 1, page_size: 1, user_id: userId }),
+      ]);
+      if (!active) return;
+      const sessions =
+        sessionsResult.status === "fulfilled" ? sessionsResult.value.results : [];
+      const totalSessions =
+        sessionsResult.status === "fulfilled" ? sessionsResult.value.count : 0;
+      setActiveSessionsPreview(sessions.filter((session) => session.is_active).slice(0, 3));
+      setStats({
+        activeSessions: sessions.filter((session) => session.is_active).length,
+        totalSessions,
+        auditCount: auditResult.status === "fulfilled" ? auditResult.value.count : 0,
+        errorCount: errorsResult.status === "fulfilled" ? errorsResult.value.count : 0,
+      });
+    };
+    void loadStats();
+    return () => {
+      active = false;
+    };
+  }, [userId, statsKey]);
+
   const reloadUser = async () => {
     try {
       const response = await fetchUser(userId);
@@ -144,6 +254,11 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         error instanceof ApiError ? error.message : "Please try again.",
       );
     }
+  };
+
+  const handleRefresh = async () => {
+    await reloadUser();
+    setStatsKey((current) => current + 1);
   };
 
   const openEdit = () => {
@@ -317,6 +432,7 @@ export function UsersProfilePage({ userId }: { userId: string }) {
         toastSuccess("User unblocked", "The user can sign in again.");
       }
       await reloadUser();
+      setStatsKey((current) => current + 1);
     } catch (error) {
       toastError(
         user.is_active ? "Could not block user" : "Could not unblock user",
@@ -386,157 +502,413 @@ export function UsersProfilePage({ userId }: { userId: string }) {
 
   return (
     <div className="space-y-4">
-      <Link
-        to="/users/list"
-        className="inline-flex items-center gap-1.5 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-      >
-        <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-        Back to users
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          to="/users/list"
+          className="inline-flex items-center gap-1.5 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
+          Back to users
+        </Link>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => void handleRefresh()}
+          className="h-8 gap-1.5 rounded-[8px] text-xs"
+        >
+          <RefreshCw size={13} strokeWidth={1.75} aria-hidden="true" />
+          Refresh
+        </Button>
+      </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted font-mono text-sm text-muted-foreground">
-          {user.photo ? (
-            <img src={user.photo} alt="" className="size-full object-cover" />
-          ) : (
-            userInitials(user)
-          )}
+      <div className="overflow-hidden rounded-[16px] border border-border bg-card">
+        <div className="relative h-28 overflow-hidden border-b border-border bg-[linear-gradient(115deg,color-mix(in_oklch,var(--primary)_22%,var(--card)),var(--card)_48%,color-mix(in_oklch,var(--accent)_20%,var(--card)))] sm:h-32">
+          <div className="absolute -top-16 -right-10 size-48 rounded-full bg-[#F2B632]/25 blur-3xl" />
+          <div className="absolute top-2 right-28 size-36 rounded-full bg-[#E0672F]/20 blur-3xl" />
+          <div className="absolute -bottom-20 left-1/3 size-56 rounded-full bg-[#3FAE82]/25 blur-3xl" />
+          <div className="absolute right-5 bottom-4 hidden items-end gap-1.5 opacity-70 sm:flex">
+            <span className="h-2 w-10 rounded-full bg-[#F2B632]" />
+            <span className="h-2 w-10 translate-y-2 rounded-full bg-[#E0672F]" />
+            <span className="h-2 w-10 translate-y-4 rounded-full bg-[#3FAE82]" />
+          </div>
         </div>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-[28px] leading-tight font-semibold tracking-[-0.02em]">
-              {user.full_name || user.email}
-            </h1>
-            <Badge
+
+        <div className="px-5 pb-5">
+          <div className="-mt-10 flex items-end justify-between gap-3">
+            <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-[18px] border-4 border-card bg-muted font-mono text-base text-muted-foreground shadow-sm">
+              {user.photo ? (
+                <img src={user.photo} alt="" className="size-full object-cover" />
+              ) : (
+                userInitials(user)
+              )}
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-[28px] leading-tight font-semibold tracking-[-0.02em]">
+                  {user.full_name || user.email}
+                </h1>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    user.is_active
+                      ? "border-primary/30 bg-primary/10 text-primary"
+                      : "border-destructive/30 bg-destructive/10 text-destructive",
+                  )}
+                >
+                  {user.is_active ? "Active" : "Blocked"}
+                </Badge>
+                {user.is_staff && (
+                  <Badge
+                    variant="outline"
+                    className="border-border bg-muted text-muted-foreground"
+                  >
+                    Staff
+                  </Badge>
+                )}
+              </div>
+              <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+                <Mail size={13} strokeWidth={1.75} aria-hidden="true" />
+                <span className="truncate">{user.email}</span>
+              </p>
+            </div>
+          </div>
+
+          <div
+            role="toolbar"
+            aria-label="User actions"
+            className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4"
+          >
+            <Button
+              type="button"
+              size="sm"
               variant="outline"
+              onClick={openEdit}
+              className="h-9 gap-1.5 rounded-[8px] text-xs"
+            >
+              <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+              Edit
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setOldPassword("");
+                setNewPassword("");
+                setConfirmPassword("");
+                setPasswordOpen(true);
+              }}
+              className="h-9 gap-1.5 rounded-[8px] text-xs"
+            >
+              <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
+              Change password
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void handleResetPassword()}
+              disabled={Boolean(actionId)}
+              className="h-9 gap-1.5 rounded-[8px] text-xs"
+            >
+              {actionId === "reset" ? (
+                <LoaderCircle
+                  size={14}
+                  strokeWidth={1.75}
+                  className="animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              Reset password
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={user.is_active ? "destructive" : "outline"}
+              onClick={() => void handleToggleBlock()}
+              disabled={Boolean(actionId)}
               className={cn(
-                user.is_active
-                  ? "border-primary/30 bg-primary/10 text-primary"
-                  : "border-destructive/30 bg-destructive/10 text-destructive",
+                "h-9 gap-1.5 rounded-[8px] text-xs",
+                !user.is_active && "text-primary hover:text-primary",
               )}
             >
-              {user.is_active ? "Active" : "Blocked"}
-            </Badge>
+              {actionId === "block" ? (
+                <LoaderCircle
+                  size={14}
+                  strokeWidth={1.75}
+                  className="animate-spin"
+                  aria-hidden="true"
+                />
+              ) : user.is_active ? (
+                <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              {user.is_active ? "Block user" : "Unblock user"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              onClick={() => void handleDelete()}
+              disabled={Boolean(actionId)}
+              className="ml-auto h-9 gap-1.5 rounded-[8px] text-xs"
+            >
+              {actionId === "delete" ? (
+                <LoaderCircle
+                  size={14}
+                  strokeWidth={1.75}
+                  className="animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              Delete
+            </Button>
           </div>
-          <p className="mt-0.5 truncate text-sm text-muted-foreground">{user.email}</p>
         </div>
       </div>
 
-      <div
-        role="toolbar"
-        aria-label="User actions"
-        className="flex flex-wrap items-center gap-2 rounded-[12px] border border-border bg-card p-2.5"
-      >
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={openEdit}
-          className="h-9 gap-1.5 rounded-[8px] text-xs"
-        >
-          <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
-          Edit
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            setOldPassword("");
-            setNewPassword("");
-            setConfirmPassword("");
-            setPasswordOpen(true);
-          }}
-          className="h-9 gap-1.5 rounded-[8px] text-xs"
-        >
-          <KeyRound size={14} strokeWidth={1.75} aria-hidden="true" />
-          Change password
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => void handleResetPassword()}
-          disabled={Boolean(actionId)}
-          className="h-9 gap-1.5 rounded-[8px] text-xs"
-        >
-          {actionId === "reset" ? (
-            <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-          ) : (
-            <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
-          )}
-          Reset password
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={user.is_active ? "destructive" : "outline"}
-          onClick={() => void handleToggleBlock()}
-          disabled={Boolean(actionId)}
-          className={cn(
-            "h-9 gap-1.5 rounded-[8px] text-xs",
-            !user.is_active && "text-primary hover:text-primary",
-          )}
-        >
-          {actionId === "block" ? (
-            <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-          ) : user.is_active ? (
-            <Ban size={14} strokeWidth={1.75} aria-hidden="true" />
-          ) : (
-            <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
-          )}
-          {user.is_active ? "Block user" : "Unblock user"}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="destructive"
-          onClick={() => void handleDelete()}
-          disabled={Boolean(actionId)}
-          className="ml-auto h-9 gap-1.5 rounded-[8px] text-xs"
-        >
-          {actionId === "delete" ? (
-            <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-          ) : (
-            <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-          )}
-          Delete
-        </Button>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Active sessions"
+          value={stats.activeSessions}
+          hint={`${stats.totalSessions} total session${stats.totalSessions === 1 ? "" : "s"}`}
+          icon={<ShieldCheck size={17} strokeWidth={1.75} aria-hidden="true" />}
+        />
+        <StatCard
+          label="Total sessions"
+          value={stats.totalSessions}
+          hint="Current, active, and previous"
+          icon={<Laptop size={17} strokeWidth={1.75} aria-hidden="true" />}
+        />
+        <StatCard
+          label="Audit events"
+          value={stats.auditCount}
+          hint="Account activity records"
+          icon={<ScrollText size={17} strokeWidth={1.75} aria-hidden="true" />}
+        />
+        <StatCard
+          label="Error logs"
+          value={stats.errorCount}
+          hint="Errors linked to this user"
+          icon={<Bug size={17} strokeWidth={1.75} aria-hidden="true" />}
+          tone="danger"
+        />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-[12px] border border-border bg-card p-4">
-          <p className="mb-1 font-mono text-[10px] tracking-[0.12em] text-muted-foreground uppercase">
-            Profile
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <TabsList className="h-10 w-full justify-start overflow-x-auto rounded-[10px] bg-muted/70 p-1 sm:w-auto">
+            <TabsTrigger value="overview" className="gap-1.5 rounded-[7px] px-3 text-xs">
+              <User size={13} strokeWidth={1.75} aria-hidden="true" />
+              Overview
+            </TabsTrigger>
+            <TabsTrigger value="sessions" className="gap-1.5 rounded-[7px] px-3 text-xs">
+              <Laptop size={13} strokeWidth={1.75} aria-hidden="true" />
+              Sessions
+              <span className="rounded-full bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
+                {stats.totalSessions}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="audit" className="gap-1.5 rounded-[7px] px-3 text-xs">
+              <ScrollText size={13} strokeWidth={1.75} aria-hidden="true" />
+              Audit Logs
+              <span className="rounded-full bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
+                {stats.auditCount}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="errors" className="gap-1.5 rounded-[7px] px-3 text-xs">
+              <Bug size={13} strokeWidth={1.75} aria-hidden="true" />
+              Error Logs
+              <span className="rounded-full bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
+                {stats.errorCount}
+              </span>
+            </TabsTrigger>
+          </TabsList>
+          <p className="font-mono text-[10px] text-muted-foreground">
+            ID {user.id}
           </p>
-          <DetailRow label="User ID" value={user.id} />
-          <DetailRow label="Email" value={user.email} />
-          <DetailRow label="Full name" value={user.full_name} />
-          <DetailRow label="Phone" value={user.phone} />
-          <DetailRow label="Status" value={user.is_active ? "Active" : "Blocked"} />
-          <DetailRow label="Created" value={formatDateTime(user.created_at)} />
-          <DetailRow label="Updated" value={formatDateTime(user.updated_at)} />
         </div>
-        <div className="rounded-[12px] border border-border bg-card p-4">
-          <p className="mb-1 font-mono text-[10px] tracking-[0.12em] text-muted-foreground uppercase">
-            Account actions
-          </p>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Use the horizontal menu above to edit the profile, change the password directly, send
-            a password reset code to the user, block/unblock the account, or delete it.
-          </p>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => void reloadUser()}
-            className="mt-3 h-8 gap-1.5 rounded-[8px] px-2 text-xs"
-          >
-            <RefreshCw size={13} strokeWidth={1.75} aria-hidden="true" />
-            Refresh profile
-          </Button>
-        </div>
-      </div>
+
+        <TabsContent value="overview" className="mt-1">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
+            <div className="rounded-[12px] border border-border bg-card p-4 sm:p-5">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-muted text-muted-foreground">
+                  <User size={15} strokeWidth={1.75} aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">Profile details</h2>
+                  <p className="text-[11px] text-muted-foreground">
+                    Account and contact information.
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-x-6 sm:grid-cols-2">
+                <DetailRow
+                  label="Email"
+                  value={user.email}
+                  icon={<Mail size={12} strokeWidth={1.75} aria-hidden="true" />}
+                />
+                <DetailRow
+                  label="Phone"
+                  value={user.phone}
+                  icon={<Phone size={12} strokeWidth={1.75} aria-hidden="true" />}
+                />
+                <DetailRow label="Full name" value={user.full_name} />
+                <DetailRow
+                  label="Status"
+                  value={user.is_active ? "Active" : "Blocked"}
+                />
+                <DetailRow
+                  label="Role"
+                  value={user.is_staff ? "Staff" : "Member"}
+                />
+                <DetailRow
+                  label="Created"
+                  value={formatDateTime(user.created_at)}
+                  icon={<CalendarDays size={12} strokeWidth={1.75} aria-hidden="true" />}
+                />
+                <DetailRow
+                  label="Updated"
+                  value={formatDateTime(user.updated_at)}
+                />
+                <DetailRow label="User ID" value={user.id} />
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="rounded-[12px] border border-border bg-card p-4 sm:p-5">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-muted text-muted-foreground">
+                      <Activity size={15} strokeWidth={1.75} aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h2 className="text-sm font-semibold text-foreground">
+                        Active sessions
+                      </h2>
+                      <p className="text-[11px] text-muted-foreground">
+                        Devices currently allowed to access the account.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setActiveTab("sessions")}
+                    className="h-7 shrink-0 rounded-[8px] px-2 text-[11px]"
+                  >
+                    View all
+                  </Button>
+                </div>
+                {activeSessionsPreview.length === 0 ? (
+                  <div className="rounded-[8px] border border-dashed border-border bg-background/50 px-3 py-5 text-center text-xs text-muted-foreground">
+                    No active sessions. Sessions appear after the user signs in on a trusted device.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {activeSessionsPreview.map((session) => (
+                      <div
+                        key={session.id}
+                        className="flex items-center gap-2.5 rounded-[8px] border border-border bg-background/40 p-2.5"
+                      >
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-border bg-muted text-muted-foreground">
+                          <Laptop size={14} strokeWidth={1.75} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate text-xs font-medium text-foreground">
+                              {session.device_name || "Unnamed device"}
+                            </span>
+                            {session.is_current && (
+                              <Badge
+                                variant="outline"
+                                className="shrink-0 border-accent/60 bg-accent/15 px-1.5 text-[9px] text-foreground"
+                              >
+                                Current
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="truncate font-mono text-[10px] text-muted-foreground">
+                            {[session.os, session.os_version].filter(Boolean).join(" · ") ||
+                              session.device_id}
+                          </div>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className="shrink-0 border-primary/30 bg-primary/10 text-primary"
+                        >
+                          Active
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-[12px] border border-border bg-card p-4 sm:p-5">
+                <h2 className="text-sm font-semibold text-foreground">Quick access</h2>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  Jump to this user&apos;s security history and diagnostics.
+                </p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setActiveTab("audit")}
+                    className="h-9 justify-start gap-2 rounded-[8px] text-xs"
+                  >
+                    <ScrollText size={14} strokeWidth={1.75} aria-hidden="true" />
+                    Audit Logs
+                    <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                      {stats.auditCount}
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setActiveTab("errors")}
+                    className="h-9 justify-start gap-2 rounded-[8px] text-xs"
+                  >
+                    <Bug size={14} strokeWidth={1.75} aria-hidden="true" />
+                    Error Logs
+                    <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                      {stats.errorCount}
+                    </span>
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="sessions" className="mt-1">
+          <ProfileSessions
+            userId={user.id}
+            onChanged={() => setStatsKey((current) => current + 1)}
+          />
+        </TabsContent>
+
+        <TabsContent value="audit" className="mt-1">
+          <ProfileAuditLogs userId={user.id} />
+        </TabsContent>
+
+        <TabsContent value="errors" className="mt-1">
+          <ProfileErrorLogs userId={user.id} />
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={editOpen} onOpenChange={(open) => setEditOpen(open)}>
         <DialogContent className="rounded-2xl border-none p-5 ring-1 ring-border sm:max-w-lg">
@@ -548,7 +920,6 @@ export function UsersProfilePage({ userId }: { userId: string }) {
             <DialogDescription>Update the account&apos;s profile details.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveEdit} className="space-y-4">
-
             <div className="space-y-2">
               <label htmlFor="profile-photo" className="text-xs font-medium text-foreground">
                 Photo
@@ -574,7 +945,10 @@ export function UsersProfilePage({ userId }: { userId: string }) {
                       Choose photo
                     </Button>
                     {photoFile && (
-                      <span className="max-w-[180px] truncate text-[11px] text-muted-foreground" title={photoFile.name}>
+                      <span
+                        className="max-w-[180px] truncate text-[11px] text-muted-foreground"
+                        title={photoFile.name}
+                      >
                         {photoFile.name}
                       </span>
                     )}
@@ -587,7 +961,9 @@ export function UsersProfilePage({ userId }: { userId: string }) {
                     disabled={savingEdit}
                     className="hidden"
                   />
-                  <p className="text-[10px] text-muted-foreground">PNG, JPEG or WebP · max 5 MB</p>
+                  <p className="text-[10px] text-muted-foreground">
+                    PNG, JPEG or WebP · max 5 MB
+                  </p>
                 </div>
               </div>
             </div>
@@ -662,7 +1038,12 @@ export function UsersProfilePage({ userId }: { userId: string }) {
                 className="h-9 rounded-[8px] text-xs font-semibold"
               >
                 {savingEdit ? (
-                  <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+                  <LoaderCircle
+                    size={14}
+                    strokeWidth={1.75}
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
                 ) : null}
                 Save changes
               </Button>
@@ -723,7 +1104,10 @@ export function UsersProfilePage({ userId }: { userId: string }) {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="change-confirm-password" className="text-xs font-medium text-foreground">
+              <label
+                htmlFor="change-confirm-password"
+                className="text-xs font-medium text-foreground"
+              >
                 Confirm new password
               </label>
               <Input
@@ -752,7 +1136,12 @@ export function UsersProfilePage({ userId }: { userId: string }) {
                 className="h-9 rounded-[8px] text-xs font-semibold"
               >
                 {savingPassword ? (
-                  <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+                  <LoaderCircle
+                    size={14}
+                    strokeWidth={1.75}
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
                 ) : null}
                 Update password
               </Button>

@@ -86,3 +86,19 @@ def get_active_block(*, block_type: str, value: str) -> BlockEntry | None:
 
 def list_active_blocks_for_batch(batch_id) -> QuerySet[BlockEntry]:
     return active_blocks_qs().filter(batch_id=batch_id)
+
+
+def get_active_device_blocks(*, device_ids) -> dict[str, BlockEntry]:
+    """Latest effective active block per device_id (for session status decoration)."""
+    values = [value for value in set(device_ids or []) if value]
+    if not values:
+        return {}
+    entries = (
+        active_blocks_qs()
+        .filter(block_type=BlockEntry.BlockType.DEVICE, value__in=values)
+        .order_by("-created_at")
+    )
+    result: dict[str, BlockEntry] = {}
+    for entry in entries:
+        result.setdefault(entry.value, entry)
+    return result
