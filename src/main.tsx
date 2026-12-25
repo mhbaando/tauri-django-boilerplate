@@ -10,7 +10,7 @@ import { registerDeviceId } from "./lib/device-info";
 import { notifyAppReady } from "./lib/tauri-command";
 import "./index.css";
 
-const BOOT_CHECK_TIMEOUT_MS = 6000;
+const BOOT_CHECK_TIMEOUT_MS = 12000;
 
 async function resolveBootStatus(): Promise<BootstrapResponse> {
   await registerDeviceId(getDeviceId());

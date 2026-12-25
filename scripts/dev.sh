@@ -58,6 +58,15 @@ trap cleanup EXIT INT TERM
 }') 2>&1 &
 DJANGO_PID=$!
 
+# Give Django a brief head start so the first splash session check does not race
+# the dev server startup (wait for the TCP listener, no HTTP request/log noise).
+for _ in $(seq 1 40); do
+  if nc -z 127.0.0.1 8000 2>/dev/null; then
+    break
+  fi
+  sleep 0.25
+done
+
 (
   cd "$ROOT_DIR"
   exec bun run tauri dev

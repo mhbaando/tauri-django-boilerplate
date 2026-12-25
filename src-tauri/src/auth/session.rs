@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::sync::Mutex;
+use tokio::time::sleep;
 
 use crate::api::{ApiClient, ApiError, UploadFile};
 
@@ -14,6 +15,8 @@ use super::secure_store::{SecureTokenStore, StoredTokens};
 
 const ACCESS_REFRESH_SKEW_SECONDS: u64 = 30;
 const BOOT_TIMEOUT_SECONDS: u64 = 4;
+const BOOT_MAX_WAIT_SECONDS: u64 = 8;
+const BOOT_RETRY_DELAY_MS: u64 = 300;
 
 #[derive(Debug, Serialize)]
 struct RefreshBody<'a> {
@@ -227,24 +230,33 @@ impl AuthSession {
     }
 
     /// Splash bootstrap: block check + session validation + automatic refresh.
-    /// Bounded so a slow/unreachable backend never stalls the splash screen.
+    /// Retries transient network failures while tokens are present so restarting
+    /// the desktop before Django is ready does not bounce the user to login.
     pub async fn bootstrap(&self) -> BootStatus {
-        match tokio::time::timeout(
-            Duration::from_secs(BOOT_TIMEOUT_SECONDS),
-            self.bootstrap_inner(),
-        )
-        .await
-        {
-            Ok(status) => status,
-            Err(_) => BootStatus::Unauthenticated,
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(BOOT_MAX_WAIT_SECONDS);
+        loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                return BootStatus::Unauthenticated;
+            }
+            let attempt_timeout = remaining.min(Duration::from_secs(BOOT_TIMEOUT_SECONDS));
+            match tokio::time::timeout(attempt_timeout, self.bootstrap_inner()).await {
+                Ok(Some(status)) => return status,
+                Ok(None) | Err(_) => {
+                    if tokio::time::Instant::now() >= deadline {
+                        return BootStatus::Unauthenticated;
+                    }
+                    sleep(Duration::from_millis(BOOT_RETRY_DELAY_MS)).await;
+                }
+            }
         }
     }
 
-    async fn bootstrap_inner(&self) -> BootStatus {
+    async fn bootstrap_inner(&self) -> Option<BootStatus> {
         match self.load_tokens() {
             Ok(Some(_)) => self.bootstrap_with_tokens().await,
-            Ok(None) => self.check_public_access().await,
-            Err(_) => BootStatus::Unauthenticated,
+            Ok(None) => Some(self.check_public_access().await),
+            Err(_) => Some(BootStatus::Unauthenticated),
         }
     }
 
@@ -266,42 +278,47 @@ impl AuthSession {
             .await
     }
 
-    async fn bootstrap_with_tokens(&self) -> BootStatus {
+    async fn bootstrap_with_tokens(&self) -> Option<BootStatus> {
         match self.ensure_tokens().await {
             Ok(Some(_)) => {}
-            Ok(None) => return self.check_public_access().await,
-            Err(error) if is_blocked_error(&error) => return BootStatus::Blocked,
-            Err(_) => return BootStatus::Unauthenticated,
+            Ok(None) => return Some(self.check_public_access().await),
+            Err(error) if is_blocked_error(&error) => return Some(BootStatus::Blocked),
+            Err(error) if is_network_error(&error) => return None,
+            Err(_) => return Some(BootStatus::Unauthenticated),
         }
 
         match self.fetch_private_status().await {
-            Ok(response) if response.authenticated => BootStatus::Authenticated,
+            Ok(response) if response.authenticated => Some(BootStatus::Authenticated),
             Ok(_) => self.retry_with_forced_refresh().await,
-            Err(error) if is_blocked_error(&error) => BootStatus::Blocked,
+            Err(error) if is_blocked_error(&error) => Some(BootStatus::Blocked),
+            Err(error) if is_network_error(&error) => None,
             Err(error) if is_token_auth_error(&error) => {
                 self.clear_local_tokens().await;
-                BootStatus::Unauthenticated
+                Some(BootStatus::Unauthenticated)
             }
-            Err(_) => BootStatus::Unauthenticated,
+            Err(_) => Some(BootStatus::Unauthenticated),
         }
     }
 
-    async fn retry_with_forced_refresh(&self) -> BootStatus {
+    async fn retry_with_forced_refresh(&self) -> Option<BootStatus> {
         match self.refresh_now().await {
             Ok(_) => match self.fetch_private_status().await {
-                Ok(response) if response.authenticated => BootStatus::Authenticated,
+                Ok(response) if response.authenticated => Some(BootStatus::Authenticated),
                 Ok(_) => {
                     self.clear_local_tokens().await;
-                    BootStatus::Unauthenticated
+                    Some(BootStatus::Unauthenticated)
                 }
-                Err(error) if is_blocked_error(&error) => BootStatus::Blocked,
-                Err(_) => BootStatus::Unauthenticated,
+                Err(error) if is_blocked_error(&error) => Some(BootStatus::Blocked),
+                Err(error) if is_network_error(&error) => None,
+                Err(_) => Some(BootStatus::Unauthenticated),
             },
-            Err(error) if is_blocked_error(&error) => BootStatus::Blocked,
-            Err(_) => {
+            Err(error) if is_blocked_error(&error) => Some(BootStatus::Blocked),
+            Err(error) if is_network_error(&error) => None,
+            Err(error) if is_token_auth_error(&error) => {
                 self.clear_local_tokens().await;
-                BootStatus::Unauthenticated
+                Some(BootStatus::Unauthenticated)
             }
+            Err(_) => Some(BootStatus::Unauthenticated),
         }
     }
 
@@ -428,6 +445,13 @@ impl AuthSession {
     }
 }
 
+fn is_network_error(error: &ApiError) -> bool {
+    error.status.is_none()
+        && (error.message.starts_with("Could not reach")
+            || error.message.starts_with("Could not read backend")
+            || error.message.contains("timed out"))
+}
+
 fn is_blocked_error(error: &ApiError) -> bool {
     error.status == Some(403) && error.message.trim().eq_ignore_ascii_case("Access denied.")
 }
@@ -472,6 +496,14 @@ mod tests {
         assert!(!is_blocked_error(&ApiError::from_envelope(
             403,
             "You do not have permission to perform this action.",
+            json!([]),
+        )));
+        assert!(is_network_error(&ApiError::network(
+            "Could not reach the backend: connection refused"
+        )));
+        assert!(!is_network_error(&ApiError::from_envelope(
+            401,
+            "Authentication required.",
             json!([]),
         )));
     }
