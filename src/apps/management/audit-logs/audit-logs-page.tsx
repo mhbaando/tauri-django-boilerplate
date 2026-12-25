@@ -189,16 +189,16 @@ export function AuditLogsPage() {
     {
       id: "device",
       header: "Device / Network",
-      headerClassName: "w-[16%]",
+      headerClassName: "w-[11%]",
       cell: (log) => (
-        <div className="min-w-[170px] space-y-0.5 whitespace-normal">
-          <div className="font-mono text-xs text-foreground">
+        <div className="min-w-0 space-y-0.5 whitespace-normal">
+          <div className="truncate font-mono text-xs text-foreground">
             {log.device_ip || log.ip_address || "—"}
           </div>
-          <div className="max-w-[200px] truncate font-mono text-[10px] text-muted-foreground">
+          <div className="truncate font-mono text-[10px] text-muted-foreground">
             {[log.os, log.os_version].filter(Boolean).join(" · ") || "—"}
           </div>
-          <div className="font-mono text-[10px] text-muted-foreground">
+          <div className="truncate font-mono text-[10px] text-muted-foreground">
             {log.mac_address || "—"}
           </div>
         </div>
