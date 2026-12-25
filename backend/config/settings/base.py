@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "apps.users",
     "channels",
     "rest_framework",
     "rest_framework_simplejwt",
@@ -137,11 +138,18 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 
+# Media files (user uploads, e.g. User.photo)
+MEDIA_URL = "media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Custom user model (apps/users, inherits common.models.BaseModel)
+AUTH_USER_MODEL = "users.User"
 
 
 # Django REST Framework
@@ -158,6 +166,8 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PARSER_CLASSES": [
         "rest_framework.parsers.JSONParser",
+        "rest_framework.parsers.MultiPartParser",
+        "rest_framework.parsers.FormParser",
     ],
     "EXCEPTION_HANDLER": "common.exceptions.handlers.api_exception_handler",
     # URL path versioning: /api/v1/..., /api/v2/...
