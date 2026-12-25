@@ -18,6 +18,7 @@ AUDIT_FILTER_KEYS = (
     "target_id",
 )
 ERROR_FILTER_KEYS = (
+    "search",
     "error_type",
     "severity",
     "actor_email",

@@ -64,4 +64,16 @@ def list_error_logs(*, filters: dict | None = None) -> QuerySet[ErrorLog]:
         queryset = queryset.filter(status_code=status_code)
     if filters.get("request_id"):
         queryset = queryset.filter(request_id=filters["request_id"])
+    if search := (filters.get("search") or "").strip():
+        queryset = queryset.filter(
+            Q(error_type__icontains=search)
+            | Q(severity__icontains=search)
+            | Q(exception_class__icontains=search)
+            | Q(message__icontains=search)
+            | Q(actor_email__icontains=search)
+            | Q(path__icontains=search)
+            | Q(method__icontains=search)
+            | Q(device_id__icontains=search)
+            | Q(request_id__icontains=search)
+        )
     return queryset.order_by("-created_at")
