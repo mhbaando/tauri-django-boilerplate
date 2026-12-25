@@ -529,20 +529,20 @@ export function UsersProfilePage({ userId }: { userId: string }) {
       </div>
 
       <div className="overflow-hidden rounded-[16px] border border-border bg-card">
-        <div className="relative h-28 overflow-hidden border-b border-border bg-[linear-gradient(115deg,color-mix(in_oklch,var(--primary)_22%,var(--card)),var(--card)_48%,color-mix(in_oklch,var(--accent)_20%,var(--card)))] sm:h-32">
-          <div className="absolute -top-16 -right-10 size-48 rounded-full bg-[#F2B632]/25 blur-3xl" />
-          <div className="absolute top-2 right-28 size-36 rounded-full bg-[#E0672F]/20 blur-3xl" />
-          <div className="absolute -bottom-20 left-1/3 size-56 rounded-full bg-[#3FAE82]/25 blur-3xl" />
-          <div className="absolute right-5 bottom-4 hidden items-end gap-1.5 opacity-70 sm:flex">
+        <div className="relative isolate h-28 overflow-hidden border-b border-border bg-[linear-gradient(115deg,color-mix(in_oklch,var(--primary)_22%,var(--card)),var(--card)_48%,color-mix(in_oklch,var(--accent)_20%,var(--card)))] sm:h-32">
+          <div className="pointer-events-none absolute -top-16 -right-10 size-48 rounded-full bg-[#F2B632]/25 blur-3xl" />
+          <div className="pointer-events-none absolute top-2 right-28 size-36 rounded-full bg-[#E0672F]/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-20 left-1/3 size-56 rounded-full bg-[#3FAE82]/25 blur-3xl" />
+          <div className="pointer-events-none absolute right-5 bottom-4 hidden items-end gap-1.5 opacity-70 sm:flex">
             <span className="h-2 w-10 rounded-full bg-[#F2B632]" />
             <span className="h-2 w-10 translate-y-2 rounded-full bg-[#E0672F]" />
             <span className="h-2 w-10 translate-y-4 rounded-full bg-[#3FAE82]" />
           </div>
         </div>
 
-        <div className="px-5 pb-5">
-          <div className="-mt-10 flex items-end justify-between gap-3">
-            <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-[18px] border-4 border-card bg-muted font-mono text-base text-muted-foreground shadow-sm">
+        <div className="relative z-10 px-5 pb-5">
+          <div className="-mt-12 flex items-end justify-between gap-3 sm:-mt-14">
+            <div className="relative z-20 flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-[22px] border-4 border-card bg-muted font-mono text-xl text-muted-foreground shadow-md ring-1 ring-border/60 sm:size-28">
               {user.photo ? (
                 <img src={user.photo} alt="" className="size-full object-cover" />
               ) : (
