@@ -5,13 +5,14 @@ description: Use when working on the Tauri v2 desktop shell or Rust code in this
 
 # Tauri v2 + Rust
 
-**Status:** scaffolded (`bunx tauri init`, Vite 8 + React 19 + TS 7 + Tailwind v4 + shadcn/ui + TanStack Router file-based routes, brand tokens + light/dark theme, splashscreen window shown while `main` is hidden; `on_page_load` reveals `main`/closes splash). Auth UI (`/login`, `/verify-otp`, `/forgot-password`) calls Django HTTP endpoints from the webview; **no Tauri commands/sidecar yet**. Read `references/tauri-v2.md` for code patterns and `references/sidecar.md` before changing the Django process lifecycle, and `references/rust-conventions.md` for Rust style/error handling.
+**Status:** scaffolded (`bunx tauri init`, Vite 8 + React 19 + TS 7 + Tailwind v4 + shadcn/ui + TanStack Router file-based routes, brand tokens + light/dark theme, splashscreen window shown while `main` is hidden; `on_page_load` reveals `main`/closes splash). Auth UI invokes Rust commands (`auth_login`, `auth_verify_otp`, `auth_refresh_token`) from `src-tauri/src/commands/auth.rs`, which call the centralized `ApiClient` in `src-tauri/src/api/` (public vs private JWT configs, all HTTP methods + multipart uploads, envelope decoding). Sonner toasts (`src/lib/toast.ts`, `src/components/ui/sonner.tsx`) handle success/error feedback. **No sidecar lifecycle yet**. Read `references/tauri-v2.md` for code patterns and `references/sidecar.md` before changing the Django process lifecycle, and `references/rust-conventions.md` for Rust style/error handling.
 
 ## Ground Rules
 
 - **Tauri v2** (not v1 syntax). Put logic in `src-tauri/src/lib.rs` and modules; `main.rs` only calls `lib::run()`. Splash: `splashscreen` window visible + `main` hidden in `tauri.conf.json`; Rust `on_page_load` closes splash and shows/focuses `main` when `PageLoadEvent::Finished` (no JS IPC needed for splash; don't add backend calls/commands until asked). Frontend design tokens/theme live in `src/index.css`/`src/lib/theme.ts` per brand guide; use shadcn/ui components in `src/components/ui/`.
 - Commands defined with `#[tauri::command]` are callable by all windows by default in Tauri v2. Only add `AppManifest::commands` in `build.rs` if you intentionally want an allowlist.
 - Capabilities in `src-tauri/capabilities/` gate **plugin/core** IPC permissions. Add only the narrowest permission needed, with an explicit scope for shell/sidecar entries.
+- **Every command that talks to Django goes through `src-tauri/src/api/` `ApiClient`** (managed public state or `as_private(token)` / `as_private_with_device(token, device_id)`). Do not call `reqwest` directly from commands; use `UploadFile` + multipart methods for uploads and return `ApiError`.
 - **Rust spawns and owns the Django sidecar.** Never spawn the backend from frontend JS. Frontend talks to Django over HTTP on `127.0.0.1`.
 - In dev mode (`cfg!(debug_assertions)` or an explicit `TAURI_DEV_BACKEND=external` env), connect to the externally run Django server (default `http://127.0.0.1:8000`) instead of spawning a sidecar.
 - Never use `0.0.0.0`; bind/connect loopback only.
