@@ -1,6 +1,6 @@
 import {
   ChevronDown,
-  LockKeyhole,
+  LogOut,
   Monitor,
   Moon,
   Sun,
@@ -18,6 +18,7 @@ import {
   getSession,
 } from "@/apps/auth/session";
 import { fetchUsers, type UserRecord } from "@/apps/users/list/users-api";
+import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -57,6 +58,7 @@ function initialsFor(email: string, user?: UserRecord | null): string {
 
 export function UserMenu() {
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const [session] = useState(() => getSession());
   const email = session?.email ?? "";
   const [currentUser, setCurrentUser] = useState<UserRecord | null>(null);
@@ -108,8 +110,21 @@ export function UserMenu() {
   const displayName = currentUser?.full_name || email || "User";
   const initials = initialsFor(email, currentUser);
 
-  const lockWorkspace = async () => {
+  const signOut = async () => {
     if (locking) return;
+    const confirmed = await confirm({
+      title: "Sign out?",
+      description: (
+        <>
+          Sign out of this device and clear your local session? You will need to sign in again to
+          access the workspace.
+        </>
+      ),
+      confirmLabel: "Sign out",
+      destructive: false,
+    });
+    if (!confirmed) return;
+
     setLocking(true);
     try {
       await logout();
@@ -118,7 +133,7 @@ export function UserMenu() {
         error instanceof ApiError
           ? error.message
           : "Could not clear the stored session. Please try again.";
-      toastError("Lock failed", message);
+      toastError("Sign out failed", message);
       setLocking(false);
       return;
     }
@@ -127,7 +142,7 @@ export function UserMenu() {
     clearPendingOtp();
     clearPendingPassword();
     clearPendingPasswordResetEmail();
-    toastSuccess("Workspace locked", "Your local session was cleared.");
+    toastSuccess("Signed out", "Your local session was cleared.");
     setLocking(false);
     void navigate({ to: "/login", replace: true });
   };
@@ -232,11 +247,11 @@ export function UserMenu() {
         </DropdownMenuSub>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onSelect={() => void lockWorkspace()}
+          onSelect={() => void signOut()}
           disabled={locking}
         >
-          <LockKeyhole size={14} strokeWidth={1.75} aria-hidden="true" />
-          Lock workspace
+          <LogOut size={14} strokeWidth={1.75} aria-hidden="true" />
+          Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
