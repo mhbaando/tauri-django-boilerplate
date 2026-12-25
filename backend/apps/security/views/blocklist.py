@@ -6,10 +6,12 @@ from apps.security.serializers.blocklist import (
     BlockEntrySerializer,
 )
 from apps.security.services.blocklist import block_entity, unblock_entry
+from common.pagination import PaginatedListMixin
 from common.responses import success_response
 
 
 class BlocklistViewSet(
+    PaginatedListMixin,
     mixins.ListModelMixin,
     mixins.CreateModelMixin,
     mixins.DestroyModelMixin,
@@ -29,11 +31,8 @@ class BlocklistViewSet(
         return BlockEntrySerializer
 
     def list(self, request, *args, **kwargs):
-        serializer = BlockEntrySerializer(
-            self.filter_queryset(self.get_queryset()),
-            many=True,
-        )
-        return success_response(serializer.data)
+        queryset = self.filter_queryset(self.get_queryset())
+        return self.paginated_list_response(request, queryset)
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

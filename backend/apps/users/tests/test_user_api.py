@@ -48,7 +48,10 @@ def test_users_endpoints_use_default_is_authenticated_permission(api_client):
 def test_list_users(authed_client, user):
     res = authed_client.get("/api/v1/users/")
     data = _assert_success(res)
-    assert [row["email"] for row in data] == [user.email]
+    assert [row["email"] for row in data["results"]] == [user.email]
+    assert data["pagination"]["count"] == 1
+    assert data["pagination"]["page"] == 1
+    assert data["pagination"]["page_size"] == 20
 
 
 @pytest.mark.django_db

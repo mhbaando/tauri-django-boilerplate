@@ -3,14 +3,6 @@ from django.db.models import QuerySet
 from apps.audit.models import AuditLog, ErrorLog
 
 
-def limit_value(raw, default: int = 200, maximum: int = 500) -> int:
-    try:
-        value = int(raw) if raw is not None and raw != "" else default
-    except TypeError, ValueError:
-        value = default
-    return max(1, min(value, maximum))
-
-
 def _int_or_none(raw):
     try:
         return int(raw)

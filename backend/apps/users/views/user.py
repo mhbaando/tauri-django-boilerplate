@@ -7,10 +7,11 @@ from apps.users.serializers import (
     UserUpdateSerializer,
 )
 from apps.users.services import create_user, delete_user, update_user
+from common.pagination import PaginatedListMixin
 from common.responses import success_response
 
 
-class UserViewSet(viewsets.ModelViewSet):
+class UserViewSet(PaginatedListMixin, viewsets.ModelViewSet):
     """User CRUD. Permissions come from DRF default (IsAuthenticated)."""
 
     def get_queryset(self):
@@ -25,8 +26,7 @@ class UserViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
-        serializer = self.get_serializer(queryset, many=True)
-        return success_response(serializer.data)
+        return self.paginated_list_response(request, queryset)
 
     def retrieve(self, request, *args, **kwargs):
         serializer = self.get_serializer(self.get_object())

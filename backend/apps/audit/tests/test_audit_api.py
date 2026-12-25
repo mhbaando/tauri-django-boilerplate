@@ -55,24 +55,25 @@ def test_staff_can_read_and_filter_audit_and_error_logs(authed_client, user):
 
     staff_client, _staff = _staff_client()
 
-    logs = staff_client.get("/api/v1/audit/logs/?action=custom.event&limit=10")
+    logs = staff_client.get("/api/v1/audit/logs/?action=custom.event&page_size=10")
     assert logs.status_code == 200
     body = logs.json()
     assert body["error"] is False
     assert body["Message"] == "Success"
-    assert len(body["data"]) == 1
-    assert body["data"][0]["action"] == "custom.event"
+    assert len(body["data"]["results"]) == 1
+    assert body["data"]["results"][0]["action"] == "custom.event"
+    assert body["data"]["pagination"]["count"] == 1
 
     by_actor = staff_client.get(f"/api/v1/audit/logs/?actor_email={user.email}")
     assert by_actor.status_code == 200
-    assert by_actor.json()["data"]
+    assert by_actor.json()["data"]["results"]
 
     errors = staff_client.get("/api/v1/audit/errors/?error_type=domain_error&status_code=409")
     assert errors.status_code == 200
-    error_data = errors.json()["data"]
+    error_data = errors.json()["data"]["results"]
     assert any(row["message"] == "custom error" for row in error_data)
 
-    detail = staff_client.get(f"/api/v1/audit/logs/{logs.json()['data'][0]['id']}/")
+    detail = staff_client.get(f"/api/v1/audit/logs/{logs.json()['data']['results'][0]['id']}/")
     assert detail.status_code == 200
     assert detail.json()["data"]["action"] == "custom.event"
 
@@ -89,9 +90,10 @@ def test_audit_log_endpoints_are_read_only(authed_client):
     assert res.json()["error"] is True
     assert res.json()["data"] == []
 
-    res = staff_client.get("/api/v1/audit/logs/?limit=1")
+    res = staff_client.get("/api/v1/audit/logs/?page_size=1")
     assert res.status_code == 200
-    first_id = res.json()["data"][0]["id"]
+    assert len(res.json()["data"]["results"]) == 1
+    first_id = res.json()["data"]["results"][0]["id"]
     delete_res = staff_client.delete(f"/api/v1/audit/logs/{first_id}/")
     assert delete_res.status_code == 405
     assert delete_res.json()["error"] is True

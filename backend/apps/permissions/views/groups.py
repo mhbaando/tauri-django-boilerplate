@@ -26,6 +26,7 @@ from apps.permissions.services.groups import (
 )
 from apps.users.models import User
 from common.exceptions import ValidationError
+from common.pagination import PaginatedListMixin
 from common.responses import success_response
 
 
@@ -44,7 +45,7 @@ class MePermissionsView(APIView):
         )
 
 
-class PermissionViewSet(viewsets.ReadOnlyModelViewSet):
+class PermissionViewSet(PaginatedListMixin, viewsets.ReadOnlyModelViewSet):
     serializer_class = PermissionSerializer
     http_method_names = ["get", "head", "options"]
 
@@ -56,15 +57,14 @@ class PermissionViewSet(viewsets.ReadOnlyModelViewSet):
         )
 
     def list(self, request, *args, **kwargs):
-        serializer = self.get_serializer(self.get_queryset(), many=True)
-        return success_response(serializer.data)
+        return self.paginated_list_response(request, self.get_queryset())
 
     def retrieve(self, request, *args, **kwargs):
         serializer = self.get_serializer(self.get_object())
         return success_response(serializer.data)
 
 
-class GroupViewSet(viewsets.ModelViewSet):
+class GroupViewSet(PaginatedListMixin, viewsets.ModelViewSet):
     serializer_class = GroupSerializer
 
     def get_queryset(self):
@@ -76,8 +76,7 @@ class GroupViewSet(viewsets.ModelViewSet):
         return super().get_permissions()
 
     def list(self, request, *args, **kwargs):
-        serializer = self.get_serializer(self.get_queryset(), many=True)
-        return success_response(serializer.data)
+        return self.paginated_list_response(request, self.get_queryset())
 
     def retrieve(self, request, *args, **kwargs):
         serializer = self.get_serializer(self.get_object())

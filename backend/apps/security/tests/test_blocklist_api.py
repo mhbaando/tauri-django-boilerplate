@@ -60,7 +60,7 @@ def test_staff_can_list_block_and_unblock_device(api_client, user, mailoutbox):
 
     listing = staff_client.get("/api/v1/security/blocklist/?block_type=device")
     assert listing.status_code == 200
-    assert [row["value"] for row in listing.json()["data"]] == ["manual-blocked-device"]
+    assert [row["value"] for row in listing.json()["data"]["results"]] == ["manual-blocked-device"]
 
     # Middleware blocks the device before login view.
     blocked = _login(

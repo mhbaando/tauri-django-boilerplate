@@ -150,7 +150,7 @@ def test_group_management_and_live_permission_assignment():
     # Group list & search.
     listing = client.get("/api/v1/permissions/groups/?search=Content")
     assert listing.status_code == 200
-    assert [row["name"] for row in listing.json()["data"]] == ["Content Editors"]
+    assert [row["name"] for row in listing.json()["data"]["results"]] == ["Content Editors"]
 
     # Remove target from group -> loses permissions.
     removed = client.delete(f"/api/v1/permissions/groups/{group_id}/users/{target.id}/")
@@ -211,7 +211,7 @@ def test_permission_catalog_requires_view_permission_and_filters():
     _grant(user, "auth.view_permission")
     res = client.get("/api/v1/permissions/catalog/?app_label=users&search=view_user")
     assert res.status_code == 200
-    data = res.json()["data"]
+    data = res.json()["data"]["results"]
     assert len(data) == 1
     assert data[0]["codename"] == "view_user"
     assert data[0]["app_label"] == "users"

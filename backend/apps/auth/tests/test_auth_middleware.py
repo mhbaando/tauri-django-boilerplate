@@ -36,7 +36,8 @@ def test_valid_device_bound_token_allows_access(api_client, user):
     assert res.status_code == 200
     body = res.json()
     assert body["error"] is False
-    assert [row["email"] for row in body["data"]] == [user.email]
+    assert [row["email"] for row in body["data"]["results"]] == [user.email]
+    assert body["data"]["pagination"]["count"] == 1
 
 
 @pytest.mark.django_db
