@@ -1,6 +1,6 @@
 # Django Layout, Layering, Shared Building Blocks & Settings
 
-This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/` skeleton, `backend/apps/` package) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI; no Django apps have been created yet. Create app files following these rules, one layer at a time.
+This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/`, `backend/apps/`) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI. **First app `apps.users` is implemented** (`users.User` inheriting `BaseModel`, email login, phone/photo fields, auth/profile/password endpoints); follow this layout for every new app and use `apps/users` as the reference.
 
 ## Top-Level Layout
 
@@ -57,7 +57,8 @@ backend/
 │   └── constants.py
 └── apps/
     ├── __init__.py
-    ├── core/                   # installed app: health + app-level auth helpers
+    ├── users/                  # implemented: custom User (BaseModel) + auth/profile endpoints
+    ├── core/                   # planned: health + app-level helpers
     └── <domain>/               # e.g. items/, orders/, customers/
 ```
 
@@ -503,7 +504,29 @@ REST_FRAMEWORK = {
 
 `common/pagination.py`: `DefaultPagination` with `page_size_query_param` if needed. `common/permissions/base.py`: shared permissions (e.g., `IsAppAuthenticated`, `IsOwner`, `ReadOnly`). `common/constants.py`: project-wide constants/choices only.
 
-### `apps/core/`
+### `apps/users/` (implemented reference app)
+
+```text
+apps/users/
+├── apps.py, admin.py, urls.py
+├── models/{managers,user}.py     # UserManager; User(BaseModel, AbstractBaseUser, PermissionsMixin)
+├── validators/user.py
+├── selectors/user.py             # get_user_by_email, get_user_by_id, user_exists_by_email, list_users
+├── services/{user,auth}.py       # register_user, update_user_profile, change_user_password, blacklist_refresh_token
+├── serializers/{user,auth}.py    # UserSerializer/UserUpdateSerializer; Register/ChangePassword/Logout/EmailTokenObtainPair
+├── views/{user,auth}.py          # MeView, ChangePasswordView, RegisterView, LoginView, LogoutView
+├── migrations/
+└── tests/{test_user_selectors,test_user_services,test_user_api,test_auth_jwt}.py
+```
+
+- `User` inherits `common.models.BaseModel` (UUID pk, timestamps, `created_by`/`updated_by`, soft delete) + `AbstractBaseUser` + `PermissionsMixin`.
+- Fields: `email` (unique, `USERNAME_FIELD`, normalized lowercase), `first_name`, `last_name`, `phone` (`CharField(max_length=32, blank=True)`), `photo` (`ImageField(upload_to="users/photos/", blank=True, null=True)`), `is_active`, `is_staff`.
+- `UserManager` filters out soft-deleted users from the default `objects` manager (so they cannot log in/authenticate); `all_objects` includes them.
+- `User.photo` requires Pillow and `MEDIA_ROOT`/`MEDIA_URL` (routed to `backend/media/`, gitignored). Global DRF parsers include JSON + multipart + form so `PATCH /api/v1/users/me/` can upload a photo as multipart.
+- Services set `created_by`/`updated_by` (register: nullable; profile/password updates: `actor=request.user`). Serializers never accept audit fields.
+- Endpoints: `POST /api/v1/auth/register/`, `/api/v1/auth/token/` (email+password), `/api/v1/auth/token/refresh/`, `/api/v1/auth/token/verify/`, `/api/v1/auth/logout/`, `GET/PATCH /api/v1/users/me/`, `POST /api/v1/users/me/password/`.
+
+### `apps/core/` (planned)
 
 Installed app for app-level shared functionality:
 - `views/health.py` — public `GET /api/health/` → `{"status": "ok"}` (`@api_view`, `authentication_classes([])`, `permission_classes([AllowAny])`).
@@ -557,6 +580,8 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "unsafe-dev-only-key")
 DEBUG = env_bool("DJANGO_DEBUG", False)
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS") or ["127.0.0.1", "localhost"]
 
+AUTH_USER_MODEL = "users.User"
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -564,13 +589,14 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "apps.users",
     "channels",
     "rest_framework",
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
     "django_filters",
-    # Add domain apps from apps/ here (e.g. "apps.core").
+    # Add other domain apps here.
 ]
 
 MIDDLEWARE = [
@@ -587,6 +613,9 @@ MIDDLEWARE = [
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
+
+MEDIA_URL = "media/"
+MEDIA_ROOT = BASE_DIR / "media"
 
 DATABASES = {
     "default": {
@@ -608,7 +637,11 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_PARSER_CLASSES": [
+        "rest_framework.parsers.JSONParser",
+        "rest_framework.parsers.MultiPartParser",
+        "rest_framework.parsers.FormParser",
+    ],
     "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.URLPathVersioning",
     "DEFAULT_VERSION": "v1",
     "ALLOWED_VERSIONS": ["v1"],
@@ -748,28 +781,46 @@ Confirm `build.devUrl` in `tauri.conf.json` matches the dev origin you allow. If
 - `SIMPLE_JWT` in `config/settings/base.py`: access 15 min, refresh 7 days, refresh rotation, blacklist after rotation, `UPDATE_LAST_LOGIN=True`, `AUTH_HEADER_TYPES=("Bearer",)`.
 - `rest_framework_simplejwt` and `rest_framework_simplejwt.token_blacklist` are in `INSTALLED_APPS`; blacklist migrations are applied.
 
-`config/api/v1/urls.py` (mounted at `/api/v1/` by `config/urls.py`):
+`config/api/v1/urls.py` (mounted at `/api/v1/` by `config/urls.py`) includes app URL modules; auth/user routes live in `apps/users/urls.py`:
 
 ```python
-from django.urls import path
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
-    TokenVerifyView,
-)
+# config/api/v1/urls.py
+from django.urls import include, path
 
 urlpatterns = [
-    path("auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
-    path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
-    path("auth/token/verify/", TokenVerifyView.as_view(), name="token_verify"),
+    path("", include("apps.users.urls")),
+    # path("", include("apps.items.urls")),
 ]
 ```
 
-| Endpoint | Method | Body | Response |
-| --- | --- | --- | --- |
-| `/api/v1/auth/token/` | POST | `{"username", "password"}` | `{"access", "refresh"}` |
-| `/api/v1/auth/token/refresh/` | POST | `{"refresh"}` | `{"access", "refresh"}` (rotated) |
-| `/api/v1/auth/token/verify/` | POST | `{"token"}` | `200` or `401` |
+`apps/users/urls.py` (implemented endpoints):
+
+```python
+from django.urls import path
+from rest_framework_simplejwt.views import TokenRefreshView, TokenVerifyView
+
+from apps.users.views import ChangePasswordView, LoginView, LogoutView, MeView, RegisterView
+
+urlpatterns = [
+    path("auth/register/", RegisterView.as_view(), name="auth_register"),
+    path("auth/token/", LoginView.as_view(), name="token_obtain_pair"),
+    path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("auth/token/verify/", TokenVerifyView.as_view(), name="token_verify"),
+    path("auth/logout/", LogoutView.as_view(), name="auth_logout"),
+    path("users/me/", MeView.as_view(), name="user_me"),
+    path("users/me/password/", ChangePasswordView.as_view(), name="user_change_password"),
+]
+```
+
+| Endpoint | Method | Auth | Body | Response |
+| --- | --- | --- | --- | --- |
+| `/api/v1/auth/register/` | POST | public | `{"email", "password", "first_name?", "last_name?", "phone?"}` | `201 {"user", "access", "refresh"}` |
+| `/api/v1/auth/token/` | POST | public | `{"email", "password"}` | `{"access", "refresh"}` |
+| `/api/v1/auth/token/refresh/` | POST | public | `{"refresh"}` | `{"access", "refresh"}` (rotated) |
+| `/api/v1/auth/token/verify/` | POST | public | `{"token"}` | `200` or `401` |
+| `/api/v1/auth/logout/` | POST | public | `{"refresh"}` | `204` (blacklists refresh) |
+| `/api/v1/users/me/` | GET/PATCH | Bearer | `{"email?", "first_name?", "last_name?", "phone?", "photo?"}` (photo via multipart) | user object |
+| `/api/v1/users/me/password/` | POST | Bearer | `{"old_password", "new_password"}` | `204` |
 
 Client usage:
 
@@ -777,7 +828,7 @@ Client usage:
 Authorization: Bearer <access_token>
 ```
 
-Custom claims (only if needed): subclass `TokenObtainPairSerializer`, add claims in `get_token()`, and point a `TokenObtainPairView` subclass at it in `config/api/v1/urls.py`. Keep the serializer/view in `apps/core/` or `common/`.
+Custom claims (only if needed): subclass `TokenObtainPairSerializer` (reference: `apps/users/serializers/auth.py::EmailTokenObtainPairSerializer`), add claims in `get_token()`, and wire a `TokenObtainPairView` subclass in `apps/users/urls.py`.
 
 - Token views set their own `authentication_classes`/`permission_classes` so login/refresh work despite global `IsAuthenticated`.
 - `rest_framework_simplejwt.token_blacklist` must stay in `INSTALLED_APPS` + migrated when `BLACKLIST_AFTER_ROTATION=True`.
@@ -800,6 +851,7 @@ dependencies = [
     "django-filter>=26.2",
     "djangorestframework>=3.18.3",
     "djangorestframework-simplejwt>=5.5.1",
+    "pillow>=13.0.0",
     "psycopg[binary]>=3.3.11",
     "python-dotenv>=1.2.4",
     "uvicorn[standard]>=0.58.0",
@@ -827,6 +879,7 @@ select = ["E", "F", "I", "UP", "B", "DJ"]
 
 [tool.ruff.lint.per-file-ignores]
 "config/settings/*.py" = ["F403", "F405"]
+"**/migrations/*.py" = ["E501", "I001"]
 ```
 
 When PyInstaller packaging starts, add `pyinstaller` to the dev dependency group. No apps are created yet — `apps/` only contains `__init__.py`.

@@ -2,14 +2,14 @@
 
 Stack-specific guidance for coding agents working on `backend/`. Repo-wide rules live in `AGENTS.md`; on-demand operational steps, code examples and the mandatory layer rules live in `.agents/skills/django-backend/`.
 
-> **Status:** Django 5.2.20 + Django REST Framework + SimpleJWT project is scaffolded in `backend/` (`config/settings/{base,dev,prod}.py`, PostgreSQL via psycopg 3, Redis cache + Channels layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, `.env` loaded with python-dotenv, empty `common/` and `apps/` package skeletons). No Django apps exist yet — the layout and rules below are mandatory when creating them.
+> **Status:** Django 5.2.20 + DRF + SimpleJWT project is scaffolded in `backend/` (`config/settings/{base,dev,prod}.py`, PostgreSQL via psycopg 3, Redis cache + Channels layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, `.env` loaded with python-dotenv, `common/` foundation). **First app `apps.users` is implemented** (custom `users.User` inheriting `BaseModel`, email login, JWT auth, profile/password endpoints, migrations, tests); other apps follow the layer rules below.
 
 ## Role in the Boilerplate
 
 Django is a **local REST API sidecar** owned by the Tauri host:
 
 - Serves versioned JSON under `/api/v1/` (future `/api/v2/`) and WebSockets under `/ws/` via ASGI (uvicorn + Django Channels) on `127.0.0.1:<port>`.
-- Authenticates API requests with JWT (SimpleJWT): `POST /api/v1/auth/token/`, `/api/v1/auth/token/refresh/`, `/api/v1/auth/token/verify/`; DRF defaults are `JWTAuthentication` + `IsAuthenticated`.
+- Owns the custom user model `users.User` (`AUTH_USER_MODEL="users.User"`, inherits `BaseModel`; email is the login identifier) and auth/user endpoints: `POST /api/v1/auth/register/`, `/api/v1/auth/token/` (email + password), `/api/v1/auth/token/refresh/`, `/api/v1/auth/token/verify/`, `/api/v1/auth/logout/`, `GET/PATCH /api/v1/users/me/`, `POST /api/v1/users/me/password/`. DRF defaults are `JWTAuthentication` + `IsAuthenticated`.
 - Stores data in PostgreSQL (connection configured by `POSTGRES_*` env vars).
 - Runs with `config.settings.dev` during development (external process) and `config.settings.prod` when frozen as a sidecar.
 - Never serves the frontend and never exposes itself to the network.
@@ -32,7 +32,7 @@ Django is a **local REST API sidecar** owned by the Tauri host:
 6. **Import direction:** `views → serializers/services/selectors`; `services → models/selectors/validators/common`;
    `selectors → models/filters`; `serializers → models/validators`; `models → common`. No reverse imports/cycles.
 6. **`backend/apps/core/`** is for app-level shared functionality: `/api/health/`, app-level auth helpers (JWT views live in `config/api/v1/urls.py`).
-7. **Auth is JWT via djangorestframework-simplejwt**: `SIMPLE_JWT` lives in `config/settings/base.py` (15-min access, 7-day refresh, rotation + blacklist, `UPDATE_LAST_LOGIN`); `rest_framework_simplejwt` and `token_blacklist` are installed and migrated. Token endpoints live in `config/api/v1/urls.py`; override `TokenObtainPairSerializer`/`TokenObtainPairView` only when custom claims are needed.
+7. **Auth is JWT via djangorestframework-simplejwt**: `SIMPLE_JWT` lives in `config/settings/base.py` (15-min access, 7-day refresh, rotation + blacklist, `UPDATE_LAST_LOGIN`); `rest_framework_simplejwt` and `token_blacklist` are installed and migrated. Auth/user endpoints live in `apps/users/urls.py` (included by `config/api/v1/urls.py`); login uses `email` + `password` (`EmailTokenObtainPairSerializer` normalizes email). Custom claims require a `TokenObtainPairSerializer` subclass + view in `apps/users/` (reuse the existing serializer/view if possible).
 8. **API versioning is mandatory**: all domain/auth routes live under `/api/v1/` via `config/api/v1/urls.py`; `config/urls.py` mounts `re_path(r"^api/(?P<version>v1)/", include("config.api.v1.urls"))`. DRF uses `URLPathVersioning` with `DEFAULT_VERSION="v1"`, `ALLOWED_VERSIONS=["v1"]`. To add v2: create `config/api/v2/urls.py`, mount `re_path(r"^api/(?P<version>v2)/", include("config.api.v2.urls"))`, add `"v2"` to `ALLOWED_VERSIONS`; keep v1 working. Health liveness probe stays unversioned at `/api/health/`.
 
 ### Layer Job Table
@@ -64,7 +64,7 @@ backend/
 ├── config/
 │   ├── urls.py                 # root URLconf: admin + versioned API mounts (api/v1/, api/v2/)
 │   ├── api/
-│   │   └── v1/urls.py          # /api/v1/ routes: SimpleJWT + app URL includes
+│   │   └── v1/urls.py          # /api/v1/ root: includes apps' urls (apps.users first)
 │   ├── asgi.py                 # ProtocolTypeRouter: http + websocket (Channels)
 │   ├── routing.py              # root WebSocket URL patterns
 │   ├── wsgi.py
@@ -77,7 +77,8 @@ backend/
 │   ├── permissions/, validators/
 │   └── filters.py, pagination.py, constants.py
 └── apps/
-    ├── core/                   # health endpoint + app-level auth helpers
+    ├── users/                  # implemented: users.User (BaseModel), auth + profile endpoints
+    ├── core/                   # planned: health endpoint + app-level helpers
     └── <domain>/               # e.g. items/
         ├── apps.py, admin.py, urls.py
         ├── models/{__init__,<entity>}.py
@@ -96,7 +97,7 @@ backend/
 ## Target Stack
 
 - Python 3.14+, **Django 5.2.20** (pinned exactly; do not upgrade to 6.x), Django REST Framework.
-- `psycopg[binary]` (psycopg 3), `python-dotenv` (loads `backend/.env`), `django-cors-headers`, `django-filter`, `djangorestframework-simplejwt`, `channels`, `channels-redis`, `uvicorn[standard]` (ASGI server for dev + frozen sidecar), `pytest-django`, `ruff`, `pyinstaller`.
+- `psycopg[binary]` (psycopg 3), `python-dotenv` (loads `backend/.env`), `django-cors-headers`, `django-filter`, `djangorestframework-simplejwt`, `pillow` (ImageField), `channels`, `channels-redis`, `uvicorn[standard]` (ASGI server for dev + frozen sidecar), `pytest-django`, `ruff`, `pyinstaller`.
 - Package manager: `uv`.
 - DB: **PostgreSQL** (no SQLite fallback), configured by `POSTGRES_*` env vars.
 - Redis: Django cache + Channels channel layer, configured by `REDIS_URL` (default `redis://127.0.0.1:6379/0`).
@@ -123,7 +124,8 @@ Endpoints/behaviors the host depends on:
 - Parse booleans/lists with small helpers (`env_bool`, `env_list`).
 - Keep `ALLOWED_HOSTS = ["127.0.0.1", "localhost"]`.
 - DRF defaults: SimpleJWT `JWTAuthentication` + `IsAuthenticated`; health explicitly `AllowAny` and no authentication.
-- JWT: `SIMPLE_JWT` in `base.py` (access 15 min, refresh 7 days, `ROTATE_REFRESH_TOKENS=True`, `BLACKLIST_AFTER_ROTATION=True`, `AUTH_HEADER_TYPES=("Bearer",)`); endpoints in `config/api/v1/urls.py`; token blacklist app in `INSTALLED_APPS` and migrated. Clients send `Authorization: Bearer <access>`; refresh via `/api/v1/auth/token/refresh/`. JWT signing uses Django `SECRET_KEY` — rotating it invalidates all tokens. Custom claims require a custom `TokenObtainPairSerializer` + view wired in `config/api/v1/urls.py` (keep in `common/` or `apps/core/`).
+- JWT: `SIMPLE_JWT` in `base.py` (access 15 min, refresh 7 days, `ROTATE_REFRESH_TOKENS=True`, `BLACKLIST_AFTER_ROTATION=True`, `AUTH_HEADER_TYPES=("Bearer",)`); auth/user endpoints in `apps/users/urls.py` (included by `config/api/v1/urls.py`); token blacklist app in `INSTALLED_APPS` and migrated. Clients send `Authorization: Bearer <access>`; refresh via `/api/v1/auth/token/refresh/`. JWT signing uses Django `SECRET_KEY` — rotating it invalidates all tokens. Custom claims require a `TokenObtainPairSerializer` subclass + view in `apps/users/` (reuse `EmailTokenObtainPairSerializer` if possible).
+- **Custom user**: `users.User` inherits `common.models.BaseModel` (UUID pk, timestamps, soft delete, audit FKs) + `AbstractBaseUser` + `PermissionsMixin`; `USERNAME_FIELD="email"`; fields include `email`, `first_name`, `last_name`, `phone` (`CharField(max_length=32, blank=True)`), `photo` (`ImageField(upload_to="users/photos/", blank=True, null=True)`), `is_active`, `is_staff`. `UserManager` overrides objects to exclude soft-deleted users (so delete/soft-delete prevents login and JWT auth). Token obtain/refresh use email + password; register normalizes email to lowercase. Photo uploads require Pillow, `MEDIA_ROOT`/`MEDIA_URL` (`backend/media/`, gitignored), and multipart parsing on `PATCH /api/v1/users/me/`.
 - Prod renderer: JSON only; no admin/static dependency unless explicitly packaged.
 - ASGI server is **uvicorn** (no daphne); dev runs `uv run uvicorn config.asgi:application --env-file .env --reload --host 127.0.0.1 --port 8000`. Plain `manage.py runserver` does not serve WebSockets in this setup.
 - Redis is the single source for `CACHES` and `CHANNEL_LAYERS` via `REDIS_URL`; never use `InMemoryChannelLayer` for shared/prod deployments.
@@ -175,7 +177,7 @@ scripts/build-sidecar.sh
 1. **New domain feature:** create app folder with layer folders → model in `models/` (+ re-export) → migration → selector for reads → service for writes/validation → serializer → thin view → urls → tests per layer → `pytest` + `ruff`.
 2. **Add a field/behavior:** update model + migration; adjust selector/service/serializer; update tests in the matching layer.
 3. **New API setting:** add to `base.py` with safe default; override in `dev.py`/`prod.py`; document env var in `.env.example` if user-facing.
-4. **Auth change:** adjust `SIMPLE_JWT` / DRF defaults in `config/settings/base.py`, token routes in `config/api/v1/urls.py`, and custom claims/permissions as needed; test obtain/verify/refresh/rotation/blacklist + 401/403 flows; keep `token_blacklist` migrations applied; sync token handling with frontend/Rust contract.
+4. **Auth change:** adjust `SIMPLE_JWT` / DRF defaults in `config/settings/base.py`, auth/user routes in `apps/users/urls.py`/`apps/users/views/`, and custom claims/permissions as needed; test obtain/verify/refresh/rotation/blacklist + 401/403 flows; keep `token_blacklist` migrations applied; sync token handling with frontend/Rust contract.
 5. **API version change (v2):** add `config/api/v2/urls.py`, mount `re_path(r"^api/(?P<version>v2)/", include("config.api.v2.urls"))` in `config/urls.py`, add `"v2"` to `ALLOWED_VERSIONS`; keep v1 working; version only the serializers/views/contracts that changed.
 6. **CORS/origin issue:** verify origin list against Tauri config/platform; check `CORS_ALLOWED_ORIGIN_REGEXES` for custom scheme; test with `Origin` header.
 7. **WebSocket feature:** add a consumer in `apps/<domain>/consumers/<entity>.py` (thin, calls selectors/services), add routes in `apps/<domain>/routing.py`, include them in `config/routing.py`, test with `WebsocketCommunicator`; use `channel_layer.group_send` with namespaced group names.
@@ -188,7 +190,7 @@ scripts/build-sidecar.sh
 - [ ] `uv run pytest` passes; selector/service/API behavior each tested in the matching test file.
 - [ ] `uv run ruff check .` and `uv run ruff format --check .` pass.
 - [ ] `uv run python manage.py makemigrations --check --dry-run` is clean.
-- [ ] `GET /api/health/` returns `{"status":"ok"}` without auth.
+- [ ] `apps/users/tests/` pass (selectors/services/API/JWT); `GET /api/health/` returns `{"status":"ok"}` without auth once `apps/core` exists.
 - [ ] JWT flow verified: `/api/v1/auth/token/` issues access + refresh; verify works; refresh rotates and old refresh is rejected (blacklist); bad credentials return 401; protected endpoints reject missing/invalid tokens and accept valid Bearer tokens.
 - [ ] URL versioning works: v1 routes resolve under `/api/v1/...` with `request.version == "v1"`; unversioned old routes return 404; `ALLOWED_VERSIONS` matches mounted versions.
 - [ ] CORS success for packaged Tauri origins and dev origin.

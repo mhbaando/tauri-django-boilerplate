@@ -30,7 +30,7 @@ def api_client():
 @pytest.fixture
 def user(db):
     return get_user_model().objects.create_user(
-        username="testuser",
+        email="testuser@example.com",
         password="TestPass123!",
     )
 
@@ -174,7 +174,7 @@ import pytest
 def test_obtain_token(api_client, user):
     res = api_client.post(
         "/api/v1/auth/token/",
-        {"username": "testuser", "password": "TestPass123!"},
+        {"email": "testuser@example.com", "password": "TestPass123!"},
         format="json",
     )
     assert res.status_code == 200
@@ -186,7 +186,7 @@ def test_obtain_token(api_client, user):
 def test_token_refresh_rotates_and_blacklists_old_refresh(api_client, user):
     tokens = api_client.post(
         "/api/v1/auth/token/",
-        {"username": "testuser", "password": "TestPass123!"},
+        {"email": "testuser@example.com", "password": "TestPass123!"},
         format="json",
     ).json()
 
@@ -210,7 +210,7 @@ def test_token_refresh_rotates_and_blacklists_old_refresh(api_client, user):
 def test_bad_credentials_rejected(api_client, user):
     res = api_client.post(
         "/api/v1/auth/token/",
-        {"username": "testuser", "password": "wrong"},
+        {"email": "testuser@example.com", "password": "wrong"},
         format="json",
     )
     assert res.status_code == 401
@@ -220,7 +220,7 @@ def test_bad_credentials_rejected(api_client, user):
 def test_verify_token(api_client, user):
     access = api_client.post(
         "/api/v1/auth/token/",
-        {"username": "testuser", "password": "TestPass123!"},
+        {"email": "testuser@example.com", "password": "TestPass123!"},
         format="json",
     ).json()["access"]
     res = api_client.post("/api/v1/auth/token/verify/", {"token": access}, format="json")

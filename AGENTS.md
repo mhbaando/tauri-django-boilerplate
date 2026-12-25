@@ -5,7 +5,7 @@ Reusable desktop-app boilerplate: **Tauri v2 (Rust)** desktop shell + **Vite fro
 ## Current Status
 
 Scaffolded so far:
-- **Backend**: Django 5.2.20 + DRF + SimpleJWT in `backend/` (`uv`, PostgreSQL via psycopg 3, Redis cache + Channels channel layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, settings split `config/settings/{base,dev,prod}.py`, `.env` loaded with python-dotenv, empty `common/` and `apps/` package skeletons). **No Django apps created yet.**
+- **Backend**: Django 5.2.20 + DRF + SimpleJWT in `backend/` (`uv`, PostgreSQL via psycopg 3, Redis cache + Channels channel layer, `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), uvicorn ASGI, settings split `config/settings/{base,dev,prod}.py`, `.env` loaded with python-dotenv, shared `common/` foundation, **first app `apps.users` implemented** — custom email-login User model, JWT auth, profile + password endpoints, 28 tests passing).
 - **Frontend / Tauri**: not scaffolded yet.
 
 Until a path exists on disk, treat the layout and commands below as the **target contract**. Do not introduce an alternative layout without updating this file first.
@@ -68,7 +68,8 @@ tauri-django-boilerplate/
 │   │   ├── permissions/          # shared DRF permissions
 │   │   └── validators/           # shared validators
 │   └── apps/                     # domain Django apps
-│       ├── core/                 # health endpoint + app-level auth helpers
+│       ├── users/                # implemented: custom User + auth/user endpoints
+│       ├── core/                 # planned: health endpoint + app-level helpers
 │       └── <domain>/             # e.g. items/
 │           ├── apps.py
 │           ├── urls.py
@@ -110,7 +111,7 @@ tauri-django-boilerplate/
 - **Loopback only**: Django must bind `127.0.0.1`, never `0.0.0.0`.
 - **Database**: PostgreSQL (psycopg 3), configured by `POSTGRES_*` env vars. Dev reads them from `backend/.env`; packaged builds receive them from Rust. Generated secrets live in the Tauri app data directory — never inside the app bundle or repo.
 - **Redis**: Django cache + Channels channel layer, configured by `REDIS_URL` (`redis://127.0.0.1:6379/0` in dev).
-- **API**: JSON only in production. **URL-path versioned**: all domain/auth routes live under `/api/v1/` (mounted in `config/urls.py` via `re_path(r"^api/(?P<version>v1)/", include("config.api.v1.urls"))`); DRF uses `URLPathVersioning` (`DEFAULT_VERSION="v1"`, `ALLOWED_VERSIONS=["v1"]`). Future versions add `config/api/v2/urls.py`, a matching mount, and `"v2"` in `ALLOWED_VERSIONS`. DRF defaults: SimpleJWT `JWTAuthentication` + `IsAuthenticated`. JWT endpoints in `config/api/v1/urls.py`: `POST /api/v1/auth/token/` (obtain access + refresh), `POST /api/v1/auth/token/refresh/` (rotates + blacklists old refresh), `POST /api/v1/auth/token/verify/`. The only unversioned operational endpoint is the sidecar liveness probe `GET /api/health/` → `{"status": "ok"}` (public).
+- **API**: JSON only in production. **URL-path versioned**: all domain/auth routes live under `/api/v1/` (`config/api/v1/urls.py` includes each app's `urls.py`; mounted in `config/urls.py` via `re_path(r"^api/(?P<version>v1)/", include("config.api.v1.urls"))`); DRF uses `URLPathVersioning` (`DEFAULT_VERSION="v1"`, `ALLOWED_VERSIONS=["v1"]`). Future versions add `config/api/v2/urls.py`, a matching mount, and `"v2"` in `ALLOWED_VERSIONS`. DRF defaults: SimpleJWT `JWTAuthentication` + `IsAuthenticated`; login identifier is **email** (`AUTH_USER_MODEL="users.User"`, inherits `common.models.BaseModel`). Endpoints owned by `apps/users/urls.py`: `POST /api/v1/auth/register/`, `POST /api/v1/auth/token/` (email + password), `POST /api/v1/auth/token/refresh/`, `POST /api/v1/auth/token/verify/`, `POST /api/v1/auth/logout/` (blacklists refresh), `GET/PATCH /api/v1/users/me/`, `POST /api/v1/users/me/password/`. The only unversioned operational endpoint is the sidecar liveness probe `GET /api/health/` → `{"status": "ok"}` (planned, public).
 - **Tauri origins** for CORS/CSRF: `tauri://localhost` (macOS/Linux), `http://tauri.localhost` (Windows), `https://tauri.localhost`, plus the Vite dev origin (`http://localhost:1420`).
 
 Environment variables passed by Rust to Django (target contract):
