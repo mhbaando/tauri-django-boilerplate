@@ -54,7 +54,7 @@ backend/
 │   │   ├── __init__.py
 │   │   └── common.py
 │   ├── apps.py                 # CommonConfig: connects Redis cache invalidation signals
-│   ├── pagination.py           # DefaultPagination + PaginatedListMixin
+│   ├── pagination.py           # CustomPageNumberPagination + PaginatedListMixin
 │   ├── cache/                  # services.py, middleware.py, signals.py (Redis-only response cache)
 │   ├── management/commands/clear_api_cache.py
 │   ├── filters.py
@@ -533,7 +533,7 @@ error_response(message="Error", *, data=None, status=400, headers=None)
 - Keys are exact: lowercase `error`, capital `Message`, lowercase `data`.
 - Delete actions return `200` with `{"error": false, "Message": "Success", "data": []}` so clients always receive JSON.
 
-`common/pagination.py`: `DefaultPagination` with `page_size_query_param` if needed. `common/permissions/base.py`: shared permissions (e.g., `IsAppAuthenticated`, `IsOwner`, `ReadOnly`). `common/constants.py`: project-wide constants/choices only.
+`common/pagination.py`: `CustomPageNumberPagination` (`page_size=10`, `max_page_size=100`, invalid/out-of-range page → page 1) + `PaginatedListMixin` (`{count, results}` envelope). `common/permissions/base.py`: shared permissions (e.g., `IsAppAuthenticated`, `IsOwner`, `ReadOnly`). `common/constants.py`: project-wide constants/choices only.
 
 ### Implemented reference apps
 
@@ -705,8 +705,6 @@ LOG_DIR = Path(os.environ.get("DJANGO_LOG_DIR", str(BASE_DIR / "logs")))
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 LOG_RETENTION_DAYS = int(os.environ.get("LOG_RETENTION_DAYS", "90"))
 PERMISSION_CACHE_TTL_SECONDS = int(os.environ.get("PERMISSION_CACHE_TTL_SECONDS", "300"))
-API_PAGE_SIZE = int(os.environ.get("API_PAGE_SIZE", "20"))
-API_MAX_PAGE_SIZE = int(os.environ.get("API_MAX_PAGE_SIZE", "100"))
 API_RESPONSE_CACHE_TTL_SECONDS = int(os.environ.get("API_RESPONSE_CACHE_TTL_SECONDS", "60"))
 API_RESPONSE_CACHE_ENABLED = os.environ.get("API_RESPONSE_CACHE_ENABLED", "true").lower() in {"1", "true", "yes", "on"}
 
@@ -795,7 +793,7 @@ REST_FRAMEWORK = {
         "rest_framework.parsers.FormParser",
     ],
     "EXCEPTION_HANDLER": "apps.audit.handlers.api_exception_handler",
-    "DEFAULT_PAGINATION_CLASS": "common.pagination.DefaultPagination",
+    "DEFAULT_PAGINATION_CLASS": "common.pagination.CustomPageNumberPagination",
     "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.URLPathVersioning",
     "DEFAULT_VERSION": "v1",
     "ALLOWED_VERSIONS": ["v1"],
@@ -1049,10 +1047,10 @@ All endpoints return the response envelope: success `{"error": false, "Message":
 
 ## Caching & Pagination (scaffolded)
 
-- **Centralized pagination (`common/pagination.py`)**: `DefaultPagination(PageNumberPagination)` with `page_size_query_param="page_size"`, `API_PAGE_SIZE=20`, `API_MAX_PAGE_SIZE=100`; response data `{"results": [...], "pagination": {"count", "page", "page_size", "pages", "next", "previous"}}`. `PaginatedListMixin.paginated_list_response(request, queryset)` used by all list views (users, security blocklist, audit logs/errors, permission groups/catalog). `REST_FRAMEWORK["DEFAULT_PAGINATION_CLASS"]="common.pagination.DefaultPagination"`. Filters + page/page_size included in cache key; pagination applied after filters.
+- **Centralized pagination (`common/pagination.py`)**: `CustomPageNumberPagination(PageNumberPagination)` with `page_size=10`, `max_page_size=100`, `page_query_param="page"`, `page_size_query_param="page_size"`; catches `NotFound` in `paginate_queryset` and defaults to page 1 for invalid/out-of-range pages; `get_paginated_response(data)` returns success envelope with `data: {"count": self.page.paginator.count, "results": data}`. `PaginatedListMixin.paginated_list_response(request, queryset)` used by all list views (users, security blocklist, audit logs/errors, permission groups/catalog). `REST_FRAMEWORK["DEFAULT_PAGINATION_CLASS"]="common.pagination.CustomPageNumberPagination"`. Filters + page/page_size included in cache key; pagination applied after filters.
 - **Centralized Redis caching (`common/cache/`, NOT an app, NOT PostgreSQL)**: `common` is installed in `INSTALLED_APPS` only for `CommonConfig.ready()` (signal wiring) and management command discovery; it has no concrete models/migrations. Cache backend is Django `CACHES` Redis (`django.core.cache.backends.redis.RedisCache`, `REDIS_URL`, `KEY_PREFIX="tauri_django"`); **no PostgreSQL cache tables**. `ResponseCacheMiddleware` (`MIDDLEWARE` after `JWTAuthenticationMiddleware`) caches authenticated JSON GET 200 under `/api/` except `/api/health/` and `/api/v1/auth/`; requires `Authorization` header; key = path + sorted query + sha256(Authorization) + `X-Device-Id` + namespace version + global version + permission version; TTL `API_RESPONSE_CACHE_TTL_SECONDS=60`; `X-Cache: HIT|MISS`; failures caught. Toggle `API_RESPONSE_CACHE_ENABLED`.
 - **Invalidation**: `common/cache/signals.py` bumps namespace versions on User (`users`+`permissions`), Group/Permission + m2m (`permissions`), BlockEntry (`security`), AuditLog/ErrorLog delete (`audit`); permission changes also bump permission version (included in every response key). `python manage.py clear_api_cache [--namespace N]` bumps global/namespace cache versions. Soft-delete via `save()` fires signals; raw `.update()` bypasses signals — use services/save or call `invalidate_namespaces`. Cache read/write failures never break requests.
-- **Tests**: `common/tests/test_api_cache.py` (HIT/MISS, filter/page keys, invalidation after update/delete/permission change, cross-user/device isolation, `clear_api_cache`, Redis backend assertion, blocklist security invalidation) and `test_pagination.py` (default/max/out-of-range page, filter+pagination, all list endpoints paginated envelope). Use real JWT + `X-Device-Id` headers (force-auth bypasses response cache and tests permission gating separately).
+- **Tests**: `common/tests/test_api_cache.py` (HIT/MISS, filter/page keys, invalidation after update/delete/permission change, cross-user/device isolation, `clear_api_cache`, Redis backend assertion, blocklist security invalidation) and `test_pagination.py` (default 10/max 100 page size, invalid/out-of-range page defaults to page 1, filter+pagination, all list endpoints `{count, results}` envelope). Use real JWT + `X-Device-Id` headers (force-auth bypasses response cache and tests permission gating separately).
 
 ## Permissions & Groups (scaffolded)
 

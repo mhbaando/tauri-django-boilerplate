@@ -345,7 +345,7 @@ Keep tests in `apps/permissions/tests/`:
 ## Caching & Pagination Tests
 
 Keep tests in `common/tests/`:
-- **Pagination**: all list endpoints return `{"error": false, "Message": "Success", "data": {"results": [...], "pagination": {count, page, page_size, pages, next, previous}}}`; default `page_size == API_PAGE_SIZE (20)`, `?page_size=999` capped at `API_MAX_PAGE_SIZE (100)`; page 2/previous/next links; out-of-range page → 404 envelope; filters + pagination combine correctly.
+- **Pagination**: all list endpoints return `{"error": false, "Message": "Success", "data": {"count": N, "results": [...]}}`; default `page_size=10`, `?page_size=999` capped at `max_page_size=100`; invalid or out-of-range `?page=` falls back to page 1 (returns 200, not 404); filters + pagination combine correctly.
 - **Redis response cache**: use real JWT + `X-Device-Id` headers (force_auth bypasses response cache); assert `X-Cache: MISS` first then `HIT` identical response; different `page`/`page_size` or filter query params → separate `MISS` entries; reordered query string still maps to same key.
 - **Invalidation**: after service update/soft delete (User save triggers signals) next GET is `MISS` and reflects new data; permission/group changes bump permission version → no stale 200; BlockEntry create/unblock invalidates `security`; `call_command("clear_api_cache")` / `--namespace users` forces `MISS`.
 - **Isolation**: different users/devices/tokens never share cached responses; responses without Authorization header are not cached; only 200 JSON GETs are cached; errors/auth endpoints/health not cached.

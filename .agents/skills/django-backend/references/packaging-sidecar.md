@@ -24,7 +24,6 @@ Rust passes:
 | `AUTO_BLOCK_TTL_MINUTES` / `BLOCKLIST_CACHE_TTL_SECONDS` | Auto-block duration (0 = permanent until unblocked) / blocklist cache TTL (30s) |
 | `LOG_RETENTION_DAYS` / `DJANGO_LOG_DIR` / `DJANGO_LOG_LEVEL` | Log retention (90d), writable log dir (packaged sidecar must use app-data dir), log level |
 | `PERMISSION_CACHE_TTL_SECONDS` | Versioned effective-permission cache TTL (default 300s, Redis) |
-| `API_PAGE_SIZE` / `API_MAX_PAGE_SIZE` | Centralized pagination defaults (20 / 100) |
 | `API_RESPONSE_CACHE_TTL_SECONDS` / `API_RESPONSE_CACHE_ENABLED` | Redis response cache TTL (60s) / toggle |
 | `DJANGO_EMAIL_BACKEND` / `DEFAULT_FROM_EMAIL` / `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` / `EMAIL_USE_TLS` | OTP email delivery (console in dev; SMTP in packaged builds) |
 
