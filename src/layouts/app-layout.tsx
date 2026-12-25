@@ -163,30 +163,6 @@ function NavGroup({
   );
 }
 
-function CurrentTime() {
-  const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const time = now.toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  return (
-    <time
-      dateTime={now.toISOString()}
-      aria-label="Current time"
-      className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 font-mono text-2xl leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums select-none"
-    >
-      {time}
-    </time>
-  );
-}
-
 export function AppLayout({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { status: realtimeStatus, hasPermission } = useRealtime();
@@ -197,8 +173,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const canViewAuditLogs = hasPermission(PERMISSIONS.audit.viewLogs);
   const canViewErrorLogs = hasPermission(PERMISSIONS.audit.viewErrors);
   const showManagementGroup = canViewBlocked || canViewAuditLogs || canViewErrorLogs;
-  const [usersOpen, setUsersOpen] = useState(true);
-  const [managementOpen, setManagementOpen] = useState(true);
+  const [openGroup, setOpenGroup] = useState<"users" | "management" | null>(() =>
+    pathname.startsWith("/management") ? "management" : "users",
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return window.localStorage.getItem("boilerplate-sidebar-collapsed") === "true";
@@ -265,8 +242,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
               <NavGroup
                 label="Users"
                 icon={<Users size={17} strokeWidth={1.75} aria-hidden="true" />}
-                open={usersOpen}
-                onToggle={() => setUsersOpen((open) => !open)}
+                open={openGroup === "users"}
+                onToggle={() =>
+                  setOpenGroup((current) => (current === "users" ? null : "users"))
+                }
                 active={pathname.startsWith("/users")}
                 collapsed={sidebarCollapsed}
               >
@@ -297,8 +276,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
               <NavGroup
                 label="Management"
                 icon={<Settings size={17} strokeWidth={1.75} aria-hidden="true" />}
-                open={managementOpen}
-                onToggle={() => setManagementOpen((open) => !open)}
+                open={openGroup === "management"}
+                onToggle={() =>
+                  setOpenGroup((current) =>
+                    current === "management" ? null : "management",
+                  )
+                }
                 active={isActive("/management")}
                 collapsed={sidebarCollapsed}
               >
@@ -397,8 +380,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="relative flex h-16 shrink-0 items-center gap-4 border-b border-border/70 bg-background/75 px-6 backdrop-blur-md">
-          <CurrentTime />
+        <header className="flex h-16 shrink-0 items-center gap-4 border-b border-border/70 bg-background/75 px-6 backdrop-blur-md">
           <nav aria-label="Breadcrumb" className="min-w-0">
             <span
               title={breadcrumbPath}

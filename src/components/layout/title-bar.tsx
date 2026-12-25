@@ -169,6 +169,30 @@ function PlatformControls({
   );
 }
 
+function CurrentTime() {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const time = now.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  return (
+    <time
+      dateTime={now.toISOString()}
+      aria-label="Current time"
+      className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 font-mono text-2xl leading-none font-semibold tracking-[-0.02em] text-primary tabular-nums select-none"
+    >
+      {time}
+    </time>
+  );
+}
+
 export function TitleBar() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const hasUser = Boolean(pathname) && getSession() !== null;
@@ -252,6 +276,7 @@ export function TitleBar() {
       }}
       className="relative flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-border/75 bg-[linear-gradient(95deg,color-mix(in_oklch,var(--card)_94%,var(--primary)_6%),var(--card)_50%,color-mix(in_oklch,var(--card)_96%,var(--accent)_4%))] px-3.5 text-card-foreground shadow-[0_1px_2px_rgba(16,23,31,0.04)] select-none"
     >
+      <CurrentTime />
       <div className="flex min-w-0 flex-1 items-center gap-3">
         {platform === "macos" && (
           <PlatformControls
