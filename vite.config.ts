@@ -10,7 +10,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   // prevent vite from obscuring rust errors
@@ -42,8 +42,8 @@ export default defineConfig({
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
     rollupOptions: {
       input: {
-        main: path.resolve(__dirname, "index.html"),
-        splashscreen: path.resolve(__dirname, "splashscreen.html"),
+        main: path.resolve(import.meta.dirname, "index.html"),
+        splashscreen: path.resolve(import.meta.dirname, "splashscreen.html"),
       },
     },
   },
