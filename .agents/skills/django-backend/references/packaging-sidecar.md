@@ -24,6 +24,8 @@ Rust passes:
 | `AUTO_BLOCK_TTL_MINUTES` / `BLOCKLIST_CACHE_TTL_SECONDS` | Auto-block duration (0 = permanent until unblocked) / blocklist cache TTL (30s) |
 | `LOG_RETENTION_DAYS` / `DJANGO_LOG_DIR` / `DJANGO_LOG_LEVEL` | Log retention (90d), writable log dir (packaged sidecar must use app-data dir), log level |
 | `PERMISSION_CACHE_TTL_SECONDS` | Versioned effective-permission cache TTL (default 300s, Redis) |
+| `API_PAGE_SIZE` / `API_MAX_PAGE_SIZE` | Centralized pagination defaults (20 / 100) |
+| `API_RESPONSE_CACHE_TTL_SECONDS` / `API_RESPONSE_CACHE_ENABLED` | Redis response cache TTL (60s) / toggle |
 | `DJANGO_EMAIL_BACKEND` / `DEFAULT_FROM_EMAIL` / `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` / `EMAIL_USE_TLS` | OTP email delivery (console in dev; SMTP in packaged builds) |
 
 The frozen binary must:
@@ -201,6 +203,7 @@ Check:
 - [ ] Migrations created tables in the configured PostgreSQL database.
 - [ ] Redis channel layer works (`REDIS_URL` reachable); WebSocket hello/handshake check against a consumer with `WebsocketCommunicator` or a small WS client.
 - [ ] Auth flow works against the frozen binary: `/api/v1/auth/login/` returns OTP challenge for a new device and the configured email/SMTP provider receives a 6-digit code; `/api/v1/auth/otp/verify/` issues device-bound tokens; second login on same `device_id` skips OTP; `/api/v1/auth/token/refresh/` with `X-Device-Id` rotates; protected endpoints return 401 without token and 403 for invalid/expired token or device mismatch; `app_auth`/`token_blacklist` migrations applied; `/api/health/` still works unversioned.
+- [ ] Centralized API cache/pagination works against the frozen binary: Redis-backed response cache with `X-Cache: HIT/MISS`, filters + page params cached separately, data update/delete invalidates immediately, `clear_api_cache` works, list responses paginated; no cache tables in PostgreSQL.
 - [ ] Permissions work against the frozen binary: `uv run python manage.py sync_permissions` creates factory groups after migrations; no-permission user gets 403 envelope on business endpoints; group permission changes update access and push `permissions.updated` over `/ws/security/`.
 - [ ] Audit/error logging works against the frozen binary: every request gets an audit row + `X-Request-ID`; errors create ErrorLog rows with tracebacks; `DJANGO_LOG_DIR` points to a writable app-data directory; rotated file logs exist; schedule `rotate_logs` daily.
 - [ ] Blocklist works against the frozen binary: 3 unknown-email attempts block IP+device; blocked device requests get 403 envelope before reaching views; staff block/unblock API works; blocklist cache uses Redis with DB fallback.

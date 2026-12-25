@@ -1,6 +1,6 @@
 # Django Layout, Layering, Shared Building Blocks & Settings
 
-This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/`, `backend/apps/`) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI. **Five apps are implemented:** `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware; AppConfig label `app_auth`), `apps.users` (custom `users.User` inheriting `BaseModel` with phone/photo fields + user CRUD only), `apps.security` (failed-attempt tracking, BlockEntry blocklist, blocklist middleware, blocklist API, realtime SecurityConsumer), `apps.audit` (AuditLog, ErrorLog, request audit middleware, 90-day retention/rotation, read-only log APIs), and `apps.permissions` (Django built-in group/permission management, factory groups, versioned permission cache, live WS updates). Follow this layout for every new app and use them as references.
+This is the mandatory layout contract for agents working on the Django backend. **Status:** Django 5.2.20 + DRF + SimpleJWT is scaffolded (`backend/config/`, `backend/common/`, `backend/apps/`) with PostgreSQL, Redis (cache + Channels layer), Django Channels + `config/asgi.py` + `config/routing.py`, versioned API routing (`config/api/v1/urls.py`), and uvicorn ASGI. **Common infrastructure** (base models, response envelope, centralized pagination, Redis response cache) + **five apps are implemented:** `apps.auth` (email/password + OTP login, trusted devices, device-bound JWT access/refresh, JWT middleware; AppConfig label `app_auth`), `apps.users` (custom `users.User` inheriting `BaseModel` with phone/photo fields + user CRUD only), `apps.security` (failed-attempt tracking, BlockEntry blocklist, blocklist middleware, blocklist API, realtime SecurityConsumer), `apps.audit` (AuditLog, ErrorLog, request audit middleware, 90-day retention/rotation, read-only log APIs), and `apps.permissions` (Django built-in group/permission management, factory groups, versioned permission cache, live WS updates). Follow this layout for every new app and use them as references.
 
 ## Top-Level Layout
 
@@ -26,7 +26,7 @@ backend/
 │       ├── base.py
 │       ├── dev.py
 │       └── prod.py
-├── common/                     # shared building blocks (NOT a domain app)
+├── common/                     # shared infrastructure (installed app: AppConfig signals + mgmt commands; abstract models only)
 │   ├── __init__.py
 │   ├── models/
 │   │   ├── __init__.py
@@ -53,8 +53,11 @@ backend/
 │   ├── validators/
 │   │   ├── __init__.py
 │   │   └── common.py
+│   ├── apps.py                 # CommonConfig: connects Redis cache invalidation signals
+│   ├── pagination.py           # DefaultPagination + PaginatedListMixin
+│   ├── cache/                  # services.py, middleware.py, signals.py (Redis-only response cache)
+│   ├── management/commands/clear_api_cache.py
 │   ├── filters.py
-│   ├── pagination.py
 │   └── constants.py
 └── apps/
     ├── __init__.py
@@ -151,7 +154,7 @@ apps/<domain>/
 | `validators/` | Pure validation helpers | `common.validators`, stdlib | DB writes, DRF views |
 | `signals/` | Thin receivers; register in `apps.py.ready()` | `tasks`, `services` | Core business logic |
 | `tasks/` | Background job entrypoints calling services/selectors | `services`, `selectors` | Duplicated business logic |
-| `common/` | Reusable framework pieces: abstract models, mixins, pure utils, exceptions, shared permissions/validators, pagination | Django/stdlib | Domain models, imports from `apps/` |
+| `common/` | Reusable framework pieces: abstract models, mixins, pure utils, exceptions, response envelope, centralized pagination, Redis response cache | Django/stdlib | Domain models; core common utilities must not import `apps/` (exception: `common/cache` cache-key/invalidation wiring) |
 
 **Dependency direction (no cycles):**
 
@@ -612,7 +615,7 @@ apps/audit/
 ├── middleware.py               # RequestAuditMiddleware: X-Request-ID, AuditLog http.request, ErrorLog fallback
 ├── handlers.py                 # api_exception_handler wrapper: envelope + ErrorLog for every API exception
 ├── models/{audit_log,error_log}.py  # AuditLog, ErrorLog (inherit BaseModel; append-only)
-├── selectors/audit.py          # staff log list filters + limit_value
+├── selectors/audit.py          # log list filters
 ├── serializers/audit.py        # read-only AuditLogSerializer / ErrorLogSerializer
 ├── views/audit.py              # AuditLogViewSet / ErrorLogViewSet (ReadOnlyModelViewSet, audit.view_* perms)
 ├── services/
@@ -629,7 +632,7 @@ apps/audit/
 - `apps.audit.handlers.api_exception_handler` is wired as DRF `EXCEPTION_HANDLER`: delegates to `common.exceptions.handlers` for the envelope, then creates one `ErrorLog` per exception with request context, actor, status, message, exception class, traceback, sanitized metadata; marks underlying request `_error_logged` to avoid duplicates. Tolerant: logging failures never break requests.
 - Explicit audit events via `apps.audit.services.audit.record_audit()`: `user.created/updated/deleted` (before/after snapshots, no passwords), `auth.login.success/otp_challenge/failed/denied`, `auth.otp.verified`, `security.block/unblock/user_deactivated/user_reactivated`. Sensitive keys (`password`, `token`, `secret`, `otp`, `authorization`, `code`, `access`, `refresh`, `key`) are recursively replaced with `"***"`; message single-lined (log injection hygiene). Never log request bodies/secrets.
 - **Retention/rotation (90 days)**: DB logs pruned by `python manage.py rotate_logs [--retention-days N] [--batch-size N] [--dry-run]` (hard-delete old `AuditLog`/`ErrorLog` in batches; `LOG_RETENTION_DAYS=90`); schedule daily. File logging (`LOGGING`) uses `TimedRotatingFileHandler` at midnight UTC with `backupCount=LOG_RETENTION_DAYS` to `LOG_DIR` (`DJANGO_LOG_DIR`, default `backend/logs`, packaged sidecar must pass writable app-data dir). `DJANGO_LOG_LEVEL` default `INFO`.
-- **Read-only log APIs** (gated by Django model perms `audit.view_auditlog`/`audit.view_errorlog`; `ReadOnlyModelViewSet`, only GET): `GET /api/v1/audit/logs/` (+ `/{id}/`) and `GET /api/v1/audit/errors/` (+ `/{id}/`), filters (`action`, `outcome`, `actor_email`, `path`, `method`, `status_code`, `request_id`, `target_type`, `target_id`; errors: `error_type`, `severity`, same rest), `limit` (default 200, max 500). POST/PATCH/DELETE → 405 envelope.
+- **Read-only log APIs** (gated by Django model perms `audit.view_auditlog`/`audit.view_errorlog`; `ReadOnlyModelViewSet`, only GET): `GET /api/v1/audit/logs/` (+ `/{id}/`) and `GET /api/v1/audit/errors/` (+ `/{id}/`), filters (`action`, `outcome`, `actor_email`, `path`, `method`, `status_code`, `request_id`, `target_type`, `target_id`; errors: `error_type`, `severity`, same rest) and centralized pagination (`page`/`page_size`). POST/PATCH/DELETE → 405 envelope.
 - Research basis: OWASP Logging Cheat Sheet (who/what/when/where, actor/device/IP, action/target/outcome/status, backend/API event capture, avoid sensitive data, retention/disposal, log-injection prevention); django-auditlog pattern (actor + JSON changes + correlation/request IDs); Django logging rotation.
 
 **`apps/permissions/`** (permission management over Django built-in auth models; no own models/migrations):
@@ -702,6 +705,10 @@ LOG_DIR = Path(os.environ.get("DJANGO_LOG_DIR", str(BASE_DIR / "logs")))
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 LOG_RETENTION_DAYS = int(os.environ.get("LOG_RETENTION_DAYS", "90"))
 PERMISSION_CACHE_TTL_SECONDS = int(os.environ.get("PERMISSION_CACHE_TTL_SECONDS", "300"))
+API_PAGE_SIZE = int(os.environ.get("API_PAGE_SIZE", "20"))
+API_MAX_PAGE_SIZE = int(os.environ.get("API_MAX_PAGE_SIZE", "100"))
+API_RESPONSE_CACHE_TTL_SECONDS = int(os.environ.get("API_RESPONSE_CACHE_TTL_SECONDS", "60"))
+API_RESPONSE_CACHE_ENABLED = os.environ.get("API_RESPONSE_CACHE_ENABLED", "true").lower() in {"1", "true", "yes", "on"}
 
 
 def env_bool(name: str, default: bool = False) -> bool:
@@ -730,6 +737,7 @@ INSTALLED_APPS = [
     "apps.security",
     "apps.audit",
     "apps.permissions",
+    "common",
     "channels",
     "rest_framework",
     "rest_framework_simplejwt",
@@ -749,6 +757,7 @@ MIDDLEWARE = [
     "apps.audit.middleware.RequestAuditMiddleware",
     "apps.security.middleware.BlocklistMiddleware",
     "apps.auth.middleware.JWTAuthenticationMiddleware",
+    "common.cache.middleware.ResponseCacheMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -786,6 +795,7 @@ REST_FRAMEWORK = {
         "rest_framework.parsers.FormParser",
     ],
     "EXCEPTION_HANDLER": "apps.audit.handlers.api_exception_handler",
+    "DEFAULT_PAGINATION_CLASS": "common.pagination.DefaultPagination",
     "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.URLPathVersioning",
     "DEFAULT_VERSION": "v1",
     "ALLOWED_VERSIONS": ["v1"],
@@ -1037,6 +1047,13 @@ All endpoints return the response envelope: success `{"error": false, "Message":
 - Tests must clear cache between tests (`autouse` `cache.clear()` fixture in `conftest.py`) and use distinct `REMOTE_ADDR` values when an IP gets blocked mid-test; blocked IP blocks staff requests from that IP too (manage from an unblocked address).
 - OWASP caveats: IP/device blocking is defense-in-depth (shared NAT/local loopback `127.0.0.1` means IP blocking can affect all local clients; IP blocking alone is bypassable), so device-bound JWT + OTP remain primary controls; thresholds/windows + generic errors + manual unblock/optional TTL mitigate lockout DoS.
 
+## Caching & Pagination (scaffolded)
+
+- **Centralized pagination (`common/pagination.py`)**: `DefaultPagination(PageNumberPagination)` with `page_size_query_param="page_size"`, `API_PAGE_SIZE=20`, `API_MAX_PAGE_SIZE=100`; response data `{"results": [...], "pagination": {"count", "page", "page_size", "pages", "next", "previous"}}`. `PaginatedListMixin.paginated_list_response(request, queryset)` used by all list views (users, security blocklist, audit logs/errors, permission groups/catalog). `REST_FRAMEWORK["DEFAULT_PAGINATION_CLASS"]="common.pagination.DefaultPagination"`. Filters + page/page_size included in cache key; pagination applied after filters.
+- **Centralized Redis caching (`common/cache/`, NOT an app, NOT PostgreSQL)**: `common` is installed in `INSTALLED_APPS` only for `CommonConfig.ready()` (signal wiring) and management command discovery; it has no concrete models/migrations. Cache backend is Django `CACHES` Redis (`django.core.cache.backends.redis.RedisCache`, `REDIS_URL`, `KEY_PREFIX="tauri_django"`); **no PostgreSQL cache tables**. `ResponseCacheMiddleware` (`MIDDLEWARE` after `JWTAuthenticationMiddleware`) caches authenticated JSON GET 200 under `/api/` except `/api/health/` and `/api/v1/auth/`; requires `Authorization` header; key = path + sorted query + sha256(Authorization) + `X-Device-Id` + namespace version + global version + permission version; TTL `API_RESPONSE_CACHE_TTL_SECONDS=60`; `X-Cache: HIT|MISS`; failures caught. Toggle `API_RESPONSE_CACHE_ENABLED`.
+- **Invalidation**: `common/cache/signals.py` bumps namespace versions on User (`users`+`permissions`), Group/Permission + m2m (`permissions`), BlockEntry (`security`), AuditLog/ErrorLog delete (`audit`); permission changes also bump permission version (included in every response key). `python manage.py clear_api_cache [--namespace N]` bumps global/namespace cache versions. Soft-delete via `save()` fires signals; raw `.update()` bypasses signals — use services/save or call `invalidate_namespaces`. Cache read/write failures never break requests.
+- **Tests**: `common/tests/test_api_cache.py` (HIT/MISS, filter/page keys, invalidation after update/delete/permission change, cross-user/device isolation, `clear_api_cache`, Redis backend assertion, blocklist security invalidation) and `test_pagination.py` (default/max/out-of-range page, filter+pagination, all list endpoints paginated envelope). Use real JWT + `X-Device-Id` headers (force-auth bypasses response cache and tests permission gating separately).
+
 ## Permissions & Groups (scaffolded)
 
 - **Source of truth**: Django built-in `Permission`/`Group`/`User.groups`/`User.user_permissions`; default model permissions (`add/change/delete/view`) exist after migrations. No custom permission models.
@@ -1069,8 +1086,8 @@ All endpoints return the response envelope: success `{"error": false, "Message":
 - **Read-only log APIs** (`audit.view_auditlog`/`audit.view_errorlog`; `http_method_names=["get","head","options"]`):
   | Endpoint | Method | Filters/params |
   | --- | --- | --- |
-  | `/api/v1/audit/logs/` (+ `/{id}/`) | GET | `action`, `outcome`, `actor_email`, `path`, `method`, `status_code`, `request_id`, `target_type`, `target_id`, `limit` (default 200, max 500) |
-  | `/api/v1/audit/errors/` (+ `/{id}/`) | GET | `error_type`, `severity`, `actor_email`, `path`, `method`, `status_code`, `request_id`, `limit` |
+  | `/api/v1/audit/logs/` (+ `/{id}/`) | GET | `action`, `outcome`, `actor_email`, `path`, `method`, `status_code`, `request_id`, `target_type`, `target_id`, `page`, `page_size` |
+  | `/api/v1/audit/errors/` (+ `/{id}/`) | GET | `error_type`, `severity`, `actor_email`, `path`, `method`, `status_code`, `request_id`, `page`, `page_size` |
   - Both return success envelope with a list (or object for detail); non-staff → 403; POST/PATCH/DELETE → 405 envelope. Logs are append-only (no update/delete APIs).
 - **Retention/rotation (90 days)**:
   - DB: `python manage.py rotate_logs` hard-deletes `AuditLog`/`ErrorLog` older than `LOG_RETENTION_DAYS=90` in batches; flags `--retention-days N`, `--batch-size N`, `--dry-run`. Run daily via cron/systemd/scheduler.
@@ -1126,4 +1143,4 @@ select = ["E", "F", "I", "UP", "B", "DJ"]
 "**/migrations/*.py" = ["E501", "I001"]
 ```
 
-Dev dependency group includes `daphne` **only** so `channels.testing.WebsocketCommunicator` can be imported in tests; uvicorn remains the ASGI server and daphne must not be added to `INSTALLED_APPS` or frozen. When PyInstaller packaging starts, add `pyinstaller` to the dev dependency group. Implemented apps live in `apps/{auth,users,security,audit,permissions}`; `apps/core` (health) is still planned.
+Dev dependency group includes `daphne` **only** so `channels.testing.WebsocketCommunicator` can be imported in tests; uvicorn remains the ASGI server and daphne must not be added to `INSTALLED_APPS` or frozen. When PyInstaller packaging starts, add `pyinstaller` to the dev dependency group. Implemented apps live in `apps/{auth,users,security,audit,permissions}` plus shared `common` infrastructure (pagination + Redis cache); `apps/core` (health) is still planned.

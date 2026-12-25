@@ -327,7 +327,7 @@ Keep logging tests in `apps/audit/tests/`:
 - Exceptions write exactly one `ErrorLog` per request (middleware duplicate suppressed via `request._error_logged`): check error_type/status/message/exception_class/traceback/request_id correlation.
 - Unhandled exceptions escaping a view are caught by `RequestAuditMiddleware`: ErrorLog `unhandled_exception` status 500 + audit request outcome failure, then re-raised.
 - Semantic audit events: users create/update/delete before/after snapshots (no password), auth login/OTP events, security block/unblock; sensitive keys redacted (`sanitize_data`), messages single-line.
-- Read-only log APIs are gated by `audit.view_auditlog`/`audit.view_errorlog` (no-perm user/unauth → 403/401 envelope); POST/DELETE → 405 envelope; filters (`action`, `actor_email`, `status_code`, ...) + `limit` work; detail GET works (don't slice queryset before `get_object()`).
+- Read-only log APIs are gated by `audit.view_auditlog`/`audit.view_errorlog` (no-perm user/unauth → 403/401 envelope); POST/DELETE → 405 envelope; filters (`action`, `actor_email`, `status_code`, ...) + centralized `page`/`page_size` pagination work; detail GET works (don't slice queryset before `get_object()`).
 - Retention: `call_command("rotate_logs", stdout=StringIO())` hard-deletes AuditLog/ErrorLog older than `LOG_RETENTION_DAYS` (90) in batches, keeps recent rows; `--dry-run` deletes nothing; `--retention-days`/`--batch-size` overrides work. Assert `settings.LOGGING` file handler uses `TimedRotatingFileHandler` with `backupCount == LOG_RETENTION_DAYS`.
 - Logging persistence must never break request handling (services swallow/log persistence failures).
 
@@ -341,6 +341,15 @@ Keep tests in `apps/permissions/tests/`:
 - Factory groups: `call_command("sync_permissions")` creates `FACTORY_GROUPS` with exact permissions, idempotent on re-run; member of factory group gains expected permissions.
 - Live WS: `SecurityConsumer` joins `permissions.user.<uuid>`; connect/auth on `/ws/security/` (allowed Origin header, `transaction=True`), call `sync_to_async(add_user_to_group)` / `set_group_permissions`, receive `{"type":"permissions.updated","version","permissions"}`; socket remains open for subsequent changes and ping/pong.
 - Audit: permission actions create `AuditLog` (`permission.group_created` etc.).
+
+## Caching & Pagination Tests
+
+Keep tests in `common/tests/`:
+- **Pagination**: all list endpoints return `{"error": false, "Message": "Success", "data": {"results": [...], "pagination": {count, page, page_size, pages, next, previous}}}`; default `page_size == API_PAGE_SIZE (20)`, `?page_size=999` capped at `API_MAX_PAGE_SIZE (100)`; page 2/previous/next links; out-of-range page → 404 envelope; filters + pagination combine correctly.
+- **Redis response cache**: use real JWT + `X-Device-Id` headers (force_auth bypasses response cache); assert `X-Cache: MISS` first then `HIT` identical response; different `page`/`page_size` or filter query params → separate `MISS` entries; reordered query string still maps to same key.
+- **Invalidation**: after service update/soft delete (User save triggers signals) next GET is `MISS` and reflects new data; permission/group changes bump permission version → no stale 200; BlockEntry create/unblock invalidates `security`; `call_command("clear_api_cache")` / `--namespace users` forces `MISS`.
+- **Isolation**: different users/devices/tokens never share cached responses; responses without Authorization header are not cached; only 200 JSON GETs are cached; errors/auth endpoints/health not cached.
+- **Redis-only**: assert `settings.CACHES["default"]["BACKEND"]` is RedisCache; no cache models/tables in PostgreSQL; cache failures must never break requests (or bypassed). Use autouse `cache.clear()` fixture from `conftest.py`.
 
 ## DRF Layer Rules (quick reference)
 
