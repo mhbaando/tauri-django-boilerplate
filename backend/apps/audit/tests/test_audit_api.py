@@ -62,7 +62,7 @@ def test_staff_can_read_and_filter_audit_and_error_logs(authed_client, user):
     assert body["Message"] == "Success"
     assert len(body["data"]["results"]) == 1
     assert body["data"]["results"][0]["action"] == "custom.event"
-    assert body["data"]["pagination"]["count"] == 1
+    assert body["data"]["count"] == 1
 
     by_actor = staff_client.get(f"/api/v1/audit/logs/?actor_email={user.email}")
     assert by_actor.status_code == 200

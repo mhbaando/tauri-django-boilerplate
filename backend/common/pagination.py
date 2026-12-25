@@ -1,30 +1,35 @@
-from django.conf import settings
+from rest_framework.exceptions import NotFound
 from rest_framework.pagination import PageNumberPagination
 
 from common.responses import success_response
 
 
-class DefaultPagination(PageNumberPagination):
-    """Centralized page-number pagination used by every list endpoint."""
+class CustomPageNumberPagination(PageNumberPagination):
+    """Centralized pagination with safe fallback to page 1 for invalid/out-of-range pages.
 
+    Success responses keep the project envelope:
+        {"error": false, "Message": "Success", "data": {"count": N, "results": [...]}}
+    """
+
+    page_size = 10
+    page_query_param = "page"
     page_size_query_param = "page_size"
+    max_page_size = 100
 
-    def __init__(self):
-        super().__init__()
-        self.page_size = getattr(settings, "API_PAGE_SIZE", 20)
-        self.max_page_size = getattr(settings, "API_MAX_PAGE_SIZE", 100)
+    def paginate_queryset(self, queryset, request, view=None):
+        """Default to page 1 when the requested page is invalid or out of range."""
+        self.request = request
+        try:
+            return super().paginate_queryset(queryset, request, view)
+        except NotFound:
+            paginator = self.django_paginator_class(queryset, self.get_page_size(request))
+            self.page = paginator.page(1)
+            return list(self.page)
 
     def get_paginated_data(self, data) -> dict:
         return {
+            "count": self.page.paginator.count,
             "results": data,
-            "pagination": {
-                "count": self.page.paginator.count,
-                "page": self.page.number,
-                "page_size": self.get_page_size(self.request),
-                "pages": self.page.paginator.num_pages,
-                "next": self.get_next_link(),
-                "previous": self.get_previous_link(),
-            },
         }
 
     def get_paginated_response(self, data):
@@ -34,10 +39,10 @@ class DefaultPagination(PageNumberPagination):
 class PaginatedListMixin:
     """Use with DRF ViewSets to return paginated success envelopes."""
 
-    pagination_class = DefaultPagination
+    pagination_class = CustomPageNumberPagination
 
     def paginated_list_response(self, request, queryset):
         paginator = self.pagination_class()
         page = paginator.paginate_queryset(queryset, request, view=self)
         serializer = self.get_serializer(page, many=True)
-        return success_response(paginator.get_paginated_data(serializer.data))
+        return paginator.get_paginated_response(serializer.data)

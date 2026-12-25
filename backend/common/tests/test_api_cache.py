@@ -43,10 +43,9 @@ def _grant_all(user):
 def test_cache_uses_redis_backend_and_no_cache_models():
     assert settings.CACHES["default"]["BACKEND"] == "django.core.cache.backends.redis.RedisCache"
     assert (
-        settings.REST_FRAMEWORK["DEFAULT_PAGINATION_CLASS"] == "common.pagination.DefaultPagination"
+        settings.REST_FRAMEWORK["DEFAULT_PAGINATION_CLASS"]
+        == "common.pagination.CustomPageNumberPagination"
     )
-    assert settings.API_PAGE_SIZE == 20
-    assert settings.API_MAX_PAGE_SIZE == 100
 
 
 @pytest.mark.django_db
@@ -60,13 +59,9 @@ def test_response_cache_hits_miss_and_filter_pagination_key(user):
     assert first.status_code == 200
     assert first.headers["X-Cache"] == "MISS"
     payload = first.json()["data"]
+    assert set(payload) == {"count", "results"}
     assert len(payload["results"]) == 2
-    assert payload["pagination"]["count"] == 3
-    assert payload["pagination"]["page"] == 1
-    assert payload["pagination"]["page_size"] == 2
-    assert payload["pagination"]["pages"] == 2
-    assert payload["pagination"]["next"] is not None
-    assert payload["pagination"]["previous"] is None
+    assert payload["count"] == 3
 
     second = client.get("/api/v1/users/?page=1&page_size=2", **headers)
     assert second.status_code == 200
@@ -92,7 +87,7 @@ def test_response_cache_hits_miss_and_filter_pagination_key(user):
     assert filtered.headers["X-Cache"] == "MISS"
     results = filtered.json()["data"]["results"]
     assert results and all(row["app_label"] == "users" for row in results)
-    assert filtered.json()["data"]["pagination"]["page_size"] == 2
+    assert len(results) == 2
 
     assert (
         client.get(

@@ -20,8 +20,6 @@ LOG_DIR = Path(os.environ.get("DJANGO_LOG_DIR", str(BASE_DIR / "logs")))
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 LOG_RETENTION_DAYS = int(os.environ.get("LOG_RETENTION_DAYS", "90"))
 PERMISSION_CACHE_TTL_SECONDS = int(os.environ.get("PERMISSION_CACHE_TTL_SECONDS", "300"))
-API_PAGE_SIZE = int(os.environ.get("API_PAGE_SIZE", "20"))
-API_MAX_PAGE_SIZE = int(os.environ.get("API_MAX_PAGE_SIZE", "100"))
 API_RESPONSE_CACHE_TTL_SECONDS = int(os.environ.get("API_RESPONSE_CACHE_TTL_SECONDS", "60"))
 API_RESPONSE_CACHE_ENABLED = os.environ.get("API_RESPONSE_CACHE_ENABLED", "true").lower() in {
     "1",
@@ -194,7 +192,7 @@ REST_FRAMEWORK = {
         "rest_framework.parsers.FormParser",
     ],
     "EXCEPTION_HANDLER": "apps.audit.handlers.api_exception_handler",
-    "DEFAULT_PAGINATION_CLASS": "common.pagination.DefaultPagination",
+    "DEFAULT_PAGINATION_CLASS": "common.pagination.CustomPageNumberPagination",
     # URL path versioning: /api/v1/..., /api/v2/...
     "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.URLPathVersioning",
     "DEFAULT_VERSION": "v1",

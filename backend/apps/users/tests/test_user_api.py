@@ -49,9 +49,8 @@ def test_list_users(authed_client, user):
     res = authed_client.get("/api/v1/users/")
     data = _assert_success(res)
     assert [row["email"] for row in data["results"]] == [user.email]
-    assert data["pagination"]["count"] == 1
-    assert data["pagination"]["page"] == 1
-    assert data["pagination"]["page_size"] == 20
+    assert data["count"] == 1
+    assert set(data) == {"count", "results"}
 
 
 @pytest.mark.django_db
