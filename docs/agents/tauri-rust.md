@@ -31,7 +31,7 @@ The Tauri/Rust layer is the **trusted desktop host**:
 ## Target Stack
 
 - Tauri v2 + Rust (edition 2021+), plugins: `tauri-plugin-shell` (sidecar), optionally `tauri-plugin-log`, `tauri-plugin-single-instance`, `tauri-plugin-opener`.
-- Frontend (scaffolded): Vite 8 + React 19 + TypeScript 7 + Tailwind CSS v4 + shadcn/ui, Bun package manager, dev server `http://localhost:1420`. Brand tokens/fonts/light-dark themes in `src/index.css`; `ThemeToggle` persists theme; splashscreen at `splashscreen.html`.
+- Frontend (scaffolded): Vite 8 + React 19 + TypeScript 7 + Tailwind CSS v4 + shadcn/ui, Bun package manager, dev server `http://localhost:1420`. Brand tokens/fonts/light-dark themes in `src/index.css`; `ThemeToggle` persists theme on auth screens, while the app header uses `src/components/layout/user-menu.tsx` (profile avatar dropdown with My profile, Appearance theme switcher, and Lock workspace); splashscreen at `splashscreen.html`.
 - Django sidecar: PyInstaller-frozen executable named `backend`.
 
 ## Architecture Contract
