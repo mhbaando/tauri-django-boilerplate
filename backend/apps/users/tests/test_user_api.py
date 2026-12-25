@@ -13,24 +13,42 @@ def _png_file(name: str = "avatar.png") -> SimpleUploadedFile:
     return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
 
 
+def _assert_success(res, status_code: int = 200):
+    assert res.status_code == status_code, res.data
+    body = res.json()
+    assert body["error"] is False
+    assert body["Message"] == "Success"
+    assert "data" in body
+    return body["data"]
+
+
+def _assert_error(res, status_code: int):
+    assert res.status_code == status_code, res.data
+    body = res.json()
+    assert body["error"] is True
+    assert isinstance(body["Message"], str) and body["Message"]
+    assert body["data"] == []
+    return body
+
+
 @pytest.mark.django_db
 def test_users_endpoints_use_default_is_authenticated_permission(api_client):
-    assert api_client.get("/api/v1/users/").status_code == 401
-    assert (
-        api_client.post(
-            "/api/v1/users/",
-            {"email": "new@example.com", "password": "Str0ng-Passw0rd!42"},
-            format="json",
-        ).status_code
-        == 401
+    res = api_client.get("/api/v1/users/")
+    _assert_error(res, 401)
+
+    res = api_client.post(
+        "/api/v1/users/",
+        {"email": "new@example.com", "password": "Str0ng-Passw0rd!42"},
+        format="json",
     )
+    _assert_error(res, 401)
 
 
 @pytest.mark.django_db
 def test_list_users(authed_client, user):
     res = authed_client.get("/api/v1/users/")
-    assert res.status_code == 200
-    assert [row["email"] for row in res.json()] == [user.email]
+    data = _assert_success(res)
+    assert [row["email"] for row in data] == [user.email]
 
 
 @pytest.mark.django_db
@@ -46,8 +64,7 @@ def test_create_user(authed_client, user):
         },
         format="json",
     )
-    assert res.status_code == 201, res.data
-    data = res.json()
+    data = _assert_success(res, 201)
     assert data["email"] == "new@example.com"
     assert data["full_name"] == "New Person"
     assert data["phone"] == "+1 555 0100"
@@ -66,8 +83,8 @@ def test_create_user_duplicate_email_returns_409(authed_client, user):
         {"email": user.email, "password": "Str0ng-Passw0rd!42"},
         format="json",
     )
-    assert res.status_code == 409
-    assert res.json()["code"] == "conflict"
+    body = _assert_error(res, 409)
+    assert body["Message"] == "An account with this email already exists."
 
 
 @pytest.mark.django_db
@@ -77,14 +94,25 @@ def test_create_user_weak_password_returns_400(authed_client):
         {"email": "weak@example.com", "password": "123"},
         format="json",
     )
-    assert res.status_code == 400
+    _assert_error(res, 400)
+
+
+@pytest.mark.django_db
+def test_create_user_invalid_email_returns_400_envelope(authed_client):
+    res = authed_client.post(
+        "/api/v1/users/",
+        {"email": "not-an-email", "password": "Str0ng-Passw0rd!42"},
+        format="json",
+    )
+    body = _assert_error(res, 400)
+    assert "email" in body["Message"].lower()
 
 
 @pytest.mark.django_db
 def test_retrieve_user(authed_client, user):
     res = authed_client.get(f"/api/v1/users/{user.id}/")
-    assert res.status_code == 200
-    assert res.json()["email"] == user.email
+    data = _assert_success(res)
+    assert data["email"] == user.email
 
 
 @pytest.mark.django_db
@@ -94,9 +122,9 @@ def test_update_user(authed_client, user):
         {"first_name": "Updated", "phone": " +1 555 0100 "},
         format="json",
     )
-    assert res.status_code == 200, res.data
-    assert res.json()["first_name"] == "Updated"
-    assert res.json()["phone"] == "+1 555 0100"
+    data = _assert_success(res)
+    assert data["first_name"] == "Updated"
+    assert data["phone"] == "+1 555 0100"
     user.refresh_from_db()
     assert user.updated_by == user
 
@@ -109,8 +137,8 @@ def test_update_user_duplicate_email_returns_409(authed_client, user):
         {"email": "taken@example.com"},
         format="json",
     )
-    assert res.status_code == 409
-    assert res.json()["code"] == "conflict"
+    body = _assert_error(res, 409)
+    assert body["Message"] == "An account with this email already exists."
 
 
 @pytest.mark.django_db
@@ -121,21 +149,24 @@ def test_update_user_photo(authed_client, user, settings, tmp_path):
         {"photo": _png_file()},
         format="multipart",
     )
-    assert res.status_code == 200, res.data
+    data = _assert_success(res)
     user.refresh_from_db()
     assert user.photo.name.startswith("users/photos/")
     assert user.photo.name.endswith(".png")
     assert (tmp_path / user.photo.name).exists()
-    assert res.json()["photo"].endswith(user.photo.url)
+    assert data["photo"].endswith(user.photo.url)
 
 
 @pytest.mark.django_db
 def test_delete_user_soft_deletes(authed_client, user):
     target = User.objects.create_user(email="target@example.com", password="Str0ng-Passw0rd!42")
     res = authed_client.delete(f"/api/v1/users/{target.id}/")
-    assert res.status_code == 204
+    data = _assert_success(res)
+    assert data == []
     assert not User.objects.filter(pk=target.pk).exists()
     deleted = User.all_objects.get(pk=target.pk)
     assert deleted.is_deleted is True
     assert deleted.updated_by == user
-    assert authed_client.get(f"/api/v1/users/{target.id}/").status_code == 404
+
+    res = authed_client.get(f"/api/v1/users/{target.id}/")
+    _assert_error(res, 404)

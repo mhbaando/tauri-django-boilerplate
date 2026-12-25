@@ -1,5 +1,4 @@
 from rest_framework import status, viewsets
-from rest_framework.response import Response
 
 from apps.users.selectors.user import list_users
 from apps.users.serializers import (
@@ -8,6 +7,7 @@ from apps.users.serializers import (
     UserUpdateSerializer,
 )
 from apps.users.services import create_user, delete_user, update_user
+from common.responses import success_response
 
 
 class UserViewSet(viewsets.ModelViewSet):
@@ -23,13 +23,21 @@ class UserViewSet(viewsets.ModelViewSet):
             return UserUpdateSerializer
         return UserSerializer
 
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        serializer = self.get_serializer(queryset, many=True)
+        return success_response(serializer.data)
+
+    def retrieve(self, request, *args, **kwargs):
+        serializer = self.get_serializer(self.get_object())
+        return success_response(serializer.data)
+
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = create_user(actor=request.user, **serializer.validated_data)
-        output = UserSerializer(user, context={"request": request})
-        headers = self.get_success_headers(output.data)
-        return Response(output.data, status=status.HTTP_201_CREATED, headers=headers)
+        output = UserSerializer(user, context=self.get_serializer_context())
+        return success_response(output.data, status=status.HTTP_201_CREATED)
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
@@ -41,7 +49,10 @@ class UserViewSet(viewsets.ModelViewSet):
             actor=request.user,
             **serializer.validated_data,
         )
-        return Response(UserSerializer(user, context={"request": request}).data)
+        output = UserSerializer(user, context=self.get_serializer_context())
+        return success_response(output.data)
 
-    def perform_destroy(self, instance):
-        delete_user(user=instance, actor=self.request.user)
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        delete_user(user=instance, actor=request.user)
+        return success_response([], status=status.HTTP_200_OK)
