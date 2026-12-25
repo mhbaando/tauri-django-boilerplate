@@ -1,4 +1,4 @@
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
 from apps.audit.models import AuditLog, ErrorLog
 
@@ -31,6 +31,19 @@ def list_audit_logs(*, filters: dict | None = None) -> QuerySet[AuditLog]:
         queryset = queryset.filter(target_type=filters["target_type"])
     if filters.get("target_id"):
         queryset = queryset.filter(target_id=filters["target_id"])
+    if search := (filters.get("search") or "").strip():
+        queryset = queryset.filter(
+            Q(action__icontains=search)
+            | Q(outcome__icontains=search)
+            | Q(actor_email__icontains=search)
+            | Q(path__icontains=search)
+            | Q(method__icontains=search)
+            | Q(message__icontains=search)
+            | Q(device_id__icontains=search)
+            | Q(target_type__icontains=search)
+            | Q(target_id__icontains=search)
+            | Q(request_id__icontains=search)
+        )
     return queryset.order_by("-created_at")
 
 

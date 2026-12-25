@@ -75,6 +75,7 @@ pub fn run() {
             commands::blocklist::blocklist_block,
             commands::blocklist::blocklist_unblock,
             commands::blocklist::blocklist_delete,
+            commands::audit::audit_logs_list,
             commands::auth::auth_login,
             commands::auth::auth_verify_otp,
             commands::auth::auth_refresh_token,

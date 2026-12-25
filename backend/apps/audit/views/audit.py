@@ -6,6 +6,7 @@ from common.pagination import PaginatedListMixin
 from common.responses import success_response
 
 AUDIT_FILTER_KEYS = (
+    "search",
     "action",
     "outcome",
     "actor_email",
