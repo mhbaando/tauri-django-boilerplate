@@ -23,7 +23,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { ApiError } from "@/lib/api-client";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -485,45 +484,143 @@ export function UsersPermissionsPage() {
               </div>
             </div>
 
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-3">
-              <TabsList className="h-10 w-full justify-start rounded-[10px] bg-muted/70 p-1 sm:w-auto">
-                <TabsTrigger value="users" className="gap-1.5 rounded-[7px] px-3 text-xs">
-                  <Users size={13} strokeWidth={1.75} aria-hidden="true" />
-                  Users
-                  <span className="rounded-full bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
-                    {selectedGroup.user_count}
-                  </span>
-                </TabsTrigger>
-                <TabsTrigger
-                  value="permissions"
-                  className="gap-1.5 rounded-[7px] px-3 text-xs"
+            <div className="space-y-3">
+              <div
+                role="tablist"
+                aria-label="Group sections"
+                className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-border bg-card p-1.5 sm:flex sm:w-fit"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  id="group-tab-users"
+                  aria-controls="group-panel-users"
+                  aria-selected={activeTab === "users"}
+                  onClick={() => setActiveTab("users")}
+                  className={cn(
+                    "group flex min-w-0 items-center gap-2.5 rounded-[9px] px-3.5 py-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:min-w-[190px]",
+                    activeTab === "users"
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
                 >
-                  <ShieldCheck size={13} strokeWidth={1.75} aria-hidden="true" />
-                  Permissions
-                  <span className="rounded-full bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
-                    {selectedGroup.permissions.length}
+                  <span
+                    className={cn(
+                      "flex size-8 shrink-0 items-center justify-center rounded-[8px] border transition-colors",
+                      activeTab === "users"
+                        ? "border-primary-foreground/20 bg-primary-foreground/15"
+                        : "border-border bg-muted",
+                    )}
+                  >
+                    <Users size={16} strokeWidth={1.75} aria-hidden="true" />
                   </span>
-                </TabsTrigger>
-              </TabsList>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="text-xs font-semibold">Users</span>
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.5 font-mono text-[10px]",
+                          activeTab === "users"
+                            ? "bg-primary-foreground/15 text-primary-foreground"
+                            : "bg-background/70 text-muted-foreground",
+                        )}
+                      >
+                        {selectedGroup.user_count}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-0.5 block truncate text-[10px]",
+                        activeTab === "users"
+                          ? "text-primary-foreground/75"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      Members with access via this group
+                    </span>
+                  </span>
+                </button>
 
-              <TabsContent value="users" className="mt-1">
-                <GroupUsersPanel
-                  key={`${selectedGroup.id}-users`}
-                  group={selectedGroup}
-                  onChanged={refreshGroups}
-                />
-              </TabsContent>
+                <button
+                  type="button"
+                  role="tab"
+                  id="group-tab-permissions"
+                  aria-controls="group-panel-permissions"
+                  aria-selected={activeTab === "permissions"}
+                  onClick={() => setActiveTab("permissions")}
+                  className={cn(
+                    "group flex min-w-0 items-center gap-2.5 rounded-[9px] px-3.5 py-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:min-w-[210px]",
+                    activeTab === "permissions"
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex size-8 shrink-0 items-center justify-center rounded-[8px] border transition-colors",
+                      activeTab === "permissions"
+                        ? "border-primary-foreground/20 bg-primary-foreground/15"
+                        : "border-border bg-muted",
+                    )}
+                  >
+                    <ShieldCheck size={16} strokeWidth={1.75} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="text-xs font-semibold">Permissions</span>
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.5 font-mono text-[10px]",
+                          activeTab === "permissions"
+                            ? "bg-primary-foreground/15 text-primary-foreground"
+                            : "bg-background/70 text-muted-foreground",
+                        )}
+                      >
+                        {selectedGroup.permissions.length}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-0.5 block truncate text-[10px]",
+                        activeTab === "permissions"
+                          ? "text-primary-foreground/75"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      Permissions granted by this group
+                    </span>
+                  </span>
+                </button>
+              </div>
 
-              <TabsContent value="permissions" className="mt-1">
-                <GroupPermissionsPanel
-                  key={`${selectedGroup.id}-permissions`}
-                  group={selectedGroup}
-                  catalog={catalog}
-                  catalogLoading={catalogLoading}
-                  onSaved={handleGroupUpdated}
-                />
-              </TabsContent>
-            </Tabs>
+              {activeTab === "users" ? (
+                <div
+                  role="tabpanel"
+                  id="group-panel-users"
+                  aria-labelledby="group-tab-users"
+                >
+                  <GroupUsersPanel
+                    key={`${selectedGroup.id}-users`}
+                    group={selectedGroup}
+                    onChanged={refreshGroups}
+                  />
+                </div>
+              ) : (
+                <div
+                  role="tabpanel"
+                  id="group-panel-permissions"
+                  aria-labelledby="group-tab-permissions"
+                >
+                  <GroupPermissionsPanel
+                    key={`${selectedGroup.id}-permissions`}
+                    group={selectedGroup}
+                    catalog={catalog}
+                    catalogLoading={catalogLoading}
+                    onSaved={handleGroupUpdated}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="relative flex min-h-[480px] flex-col items-center justify-center gap-4 overflow-hidden rounded-[12px] border border-border bg-card p-8 text-center">
