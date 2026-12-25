@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 
 export type ConfirmOptions = {
   title: string;
@@ -18,6 +19,8 @@ export type ConfirmOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
+  /** Exact text the user must type before confirming (defaults to DELETE for destructive dialogs). */
+  confirmationText?: string;
 };
 
 type ConfirmContextValue = {
@@ -37,11 +40,13 @@ const ConfirmContext = createContext<ConfirmContextValue | null>(null);
  */
 export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
+  const [typedConfirmation, setTypedConfirmation] = useState("");
   const pendingRef = useRef<PendingConfirm | null>(null);
 
   const confirm = useCallback((options: ConfirmOptions) => {
     return new Promise<boolean>((resolve) => {
       pendingRef.current?.resolve(false);
+      setTypedConfirmation("");
       const next: PendingConfirm = { options, resolve };
       pendingRef.current = next;
       setPending(next);
@@ -52,11 +57,16 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
     const current = pendingRef.current;
     pendingRef.current = null;
     setPending(null);
+    setTypedConfirmation("");
     current?.resolve(value);
   };
 
   const options = pending?.options;
   const destructive = options?.destructive ?? true;
+  const requiredConfirmationText =
+    options?.confirmationText ?? (destructive ? "DELETE" : undefined);
+  const confirmationMatches =
+    !requiredConfirmationText || typedConfirmation === requiredConfirmationText;
 
   return (
     <ConfirmContext.Provider value={{ confirm }}>
@@ -89,6 +99,40 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
             </DialogDescription>
           </DialogHeader>
 
+          {requiredConfirmationText && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="confirm-dialog-required-text"
+                className="text-xs font-medium text-foreground"
+              >
+                Type{" "}
+                <span className="font-mono font-semibold text-destructive">
+                  {requiredConfirmationText}
+                </span>{" "}
+                to confirm
+              </label>
+              <Input
+                id="confirm-dialog-required-text"
+                value={typedConfirmation}
+                onChange={(event) => setTypedConfirmation(event.target.value)}
+                placeholder={requiredConfirmationText}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                autoFocus
+                aria-invalid={
+                  typedConfirmation.length > 0 && !confirmationMatches ? true : undefined
+                }
+                className="h-10 rounded-[8px] bg-background font-mono text-sm tracking-[0.08em]"
+              />
+              {typedConfirmation.length > 0 && !confirmationMatches && (
+                <p className="text-xs text-destructive">
+                  Enter {requiredConfirmationText} exactly in uppercase.
+                </p>
+              )}
+            </div>
+          )}
+
           <DialogFooter className="mt-1 rounded-b-xl">
             <Button
               type="button"
@@ -104,6 +148,7 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
               variant={destructive ? "destructive" : "default"}
               size="sm"
               className="h-9 rounded-[8px] px-3 text-xs font-semibold"
+              disabled={!confirmationMatches}
               onClick={() => finish(true)}
             >
               {options?.confirmLabel ?? "Confirm"}
