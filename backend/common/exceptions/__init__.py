@@ -1,0 +1,14 @@
+class DomainError(Exception):
+    """Base class for domain/business-rule violations."""
+
+
+class NotFoundError(DomainError):
+    """Requested resource does not exist."""
+
+
+class ConflictError(DomainError):
+    """Operation conflicts with existing state (e.g. duplicate unique value)."""
+
+
+class ValidationError(DomainError):
+    """Input or business-rule validation failed."""
