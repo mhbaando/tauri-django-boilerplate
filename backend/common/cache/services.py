@@ -63,7 +63,9 @@ def build_cache_key(request) -> str | None:
     if request.method != "GET":
         return None
     path = request.path
-    if not path.startswith("/api/") or path.startswith(("/api/health/", "/api/v1/auth/")):
+    if not path.startswith("/api/") or path.startswith(
+        ("/api/health/", "/api/v1/auth/", "/api/v1/audit/")
+    ):
         return None
     authorization = request.headers.get("Authorization", "")
     if not authorization:

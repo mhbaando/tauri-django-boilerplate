@@ -290,3 +290,53 @@ def test_invalid_device_ip_header_is_ignored_in_logs(api_client):
     assert audit is not None
     assert audit.device_id == "device-invalid-ip"
     assert audit.device_ip is None
+
+
+@pytest.mark.django_db
+def test_cached_authenticated_get_keeps_actor_and_device_in_audit(api_client, user):
+    device, tokens = _make_device_and_tokens(user)
+    headers = {
+        "HTTP_AUTHORIZATION": f"Bearer {tokens['access']}",
+        "HTTP_X_DEVICE_ID": "device-1",
+        "HTTP_X_DEVICE_IP": "10.0.0.21",
+        "HTTP_X_DEVICE_MAC": "aa:bb:cc:dd:ee:ff",
+    }
+    first = api_client.get("/api/v1/users/", **headers)
+    assert first.status_code == 200
+    second = api_client.get("/api/v1/users/", **headers)
+    assert second.status_code == 200
+    assert second.headers.get("X-Cache") == "HIT"
+
+    audits = list(
+        AuditLog.objects.filter(
+            action="http.request", path="/api/v1/users/", status_code=200
+        ).order_by("-created_at")[:2]
+    )
+    assert len(audits) == 2
+    assert all(a.actor == user for a in audits)
+    assert all(a.actor_email == user.email for a in audits)
+    assert all(a.device_id == "device-1" for a in audits)
+
+
+@pytest.mark.django_db
+def test_viewing_error_logs_is_audited_and_not_cached(api_client, user):
+    device, tokens = _make_device_and_tokens(user)
+    headers = {
+        "HTTP_AUTHORIZATION": f"Bearer {tokens['access']}",
+        "HTTP_X_DEVICE_ID": "device-1",
+    }
+    first = api_client.get("/api/v1/audit/errors/", **headers)
+    second = api_client.get("/api/v1/audit/errors/", **headers)
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.headers.get("X-Cache") is None
+    assert second.headers.get("X-Cache") is None
+
+    audits = list(
+        AuditLog.objects.filter(
+            action="http.request", path="/api/v1/audit/errors/", status_code=200
+        ).order_by("-created_at")[:2]
+    )
+    assert len(audits) == 2
+    assert all(a.actor == user for a in audits)
+    assert all(a.actor_email == user.email for a in audits)

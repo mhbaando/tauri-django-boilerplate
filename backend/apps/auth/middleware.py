@@ -1,5 +1,6 @@
 from django.http import JsonResponse
 
+from apps.audit.context import update_request_context
 from apps.auth.services.tokens import authenticate_access_token
 from common.exceptions import AccessDeniedError, AuthenticationError
 
@@ -19,7 +20,7 @@ class JWTAuthenticationMiddleware:
             if header.startswith("Bearer "):
                 token = header.split(" ", 1)[1].strip()
                 try:
-                    authenticate_access_token(
+                    user, device, _access = authenticate_access_token(
                         token=token,
                         device_identifier=request.headers.get("X-Device-Id"),
                     )
@@ -28,4 +29,10 @@ class JWTAuthenticationMiddleware:
                         {"error": True, "Message": str(exc), "data": []},
                         status=403,
                     )
+                request.user = user
+                request.device = device
+                update_request_context(
+                    user=user,
+                    device_id=device.device_id if device is not None else "",
+                )
         return self.get_response(request)
